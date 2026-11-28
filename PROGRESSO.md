@@ -132,3 +132,19 @@ Deploy ensaiado do Windows para a vps2, pasta descartável: 20 s na instalação
 22 s na atualização com duas instâncias (envio de 37 MB incluído), limite 5 min.
 **Não verificado:** VPS limpa. A vps2 é a própria máquina de compilação, e não
 houve sudo nem contêiner para simular uma vazia.
+
+## E8 — Atribuição pela folga (concluída)
+
+Quando a recorrência cai, só a passagem de menor folga paga; sem folgas
+diferentes, ninguém paga e fica `desconhecido:atribuicao`.
+
+Testes (`host/tests/e8_atribuicao.rs` 2/2 e um em `host/src/recorrencia.rs`):
+
+- cadeia de três unidades com folgas 0,9 / 0,3 / 0,9: dez descontos, todos na do
+  meio; as outras e o verificador não perdem contador; replay idêntico;
+- sem verificador: nenhum desconto, dez carimbos desconhecidos com a origem;
+- empate exato na menor desconta de todas as empatadas (só no teste da função).
+
+Os testes da E6 mudaram: o verificador que aprova tudo **não degrada mais**.
+
+Total: 45 testes passando.

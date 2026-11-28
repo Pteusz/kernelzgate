@@ -7,7 +7,7 @@ use kernelzgate::instancia::{Instancia, ARQUIVO_BASE, ARQUIVO_CONFIG};
 use kernelzgate::juiz::VERIFICAR;
 use kernelzgate::motor::Motor;
 use kernelzgate::nucleo::{Carimbo, Entrada, Saida, TRATAR_ENTRADA};
-use kernelzgate::placar::{Posto, NAO_VOLTOU};
+use kernelzgate::placar::{Posto, NAO_VOLTOU, SEM_ATRIBUICAO};
 use kernelzgate::replay::replay;
 
 const APROVA: &str = "verificador-que-aprova-tudo";
@@ -35,6 +35,7 @@ fn janela(i: &mut Instancia, emissores: &str, tipo: &str) {
     }
 }
 
+/// Entradas dadas como não voltadas, com ou sem de quem descontar.
 fn atribuidos(pasta: &Path) -> Vec<Carimbo> {
     let base = Base::abrir(&pasta.join(ARQUIVO_BASE), "i").unwrap();
     let eventos = base.eventos(u64::MAX).unwrap();
@@ -42,7 +43,7 @@ fn atribuidos(pasta: &Path) -> Vec<Carimbo> {
         .iter()
         .filter(|e| e.dono == HOST && e.chave == "carimbo")
         .map(|e| serde_json::from_slice::<Carimbo>(&e.valor).unwrap())
-        .filter(|c| c.resultado == NAO_VOLTOU)
+        .filter(|c| [NAO_VOLTOU, SEM_ATRIBUICAO].contains(&c.resultado.as_str()))
         .collect()
 }
 
@@ -53,7 +54,7 @@ fn latente(i: &mut Instancia, encaixe: &str) -> bool {
 }
 
 #[test]
-fn verificador_que_aprova_lixo_degrada_quando_ninguem_volta() {
+fn quem_nao_volta_e_percebido_depois_de_reiniciar() {
     let (_temp, pasta) = instancia("some", Some(10));
     let mut i = abrir(&pasta);
     janela(&mut i, "abcde", "t");
@@ -62,14 +63,12 @@ fn verificador_que_aprova_lixo_degrada_quando_ninguem_volta() {
     drop(i);
     let mut i = abrir(&pasta);
     janela(&mut i, "fghij", "t");
-    assert!(latente(&mut i, VERIFICAR), "o verificador que aprova tudo não degradou");
-    assert!(latente(&mut i, TRATAR_ENTRADA));
+    // O verificador aprova tudo com 1,0: não há como saber de quem descontar.
     let carimbos = atribuidos(&pasta);
-    // Dez entradas não voltaram; unidade e verificador responderam a cada uma.
-    assert_eq!(carimbos.len(), 20);
-    assert_eq!(carimbos.iter().filter(|c| c.encaixe == VERIFICAR).count(), 10);
-    let e = Entrada { emissor: "a".into(), tipo: "t".into(), carga: Vec::new() };
-    assert!(matches!(i.entrada(&e).unwrap().1, Saida::NaoLigado(m) if m.contains("degradadas")));
+    assert_eq!(carimbos.len(), 10);
+    assert!(carimbos.iter().all(|c| c.resultado == SEM_ATRIBUICAO && c.ocupante.is_none()));
+    assert!(!latente(&mut i, VERIFICAR));
+    assert!(!latente(&mut i, TRATAR_ENTRADA));
     replay(Motor::novo().unwrap(), &pasta, u64::MAX).unwrap();
 }
 
@@ -94,7 +93,7 @@ fn os_dois_niveis_contam() {
     janela(&mut i, "abcde", "t");
     janela(&mut i, "abcde", "t");
     janela(&mut i, "abcde", "outro");
-    assert_eq!(atribuidos(&pasta).len(), 20);
+    assert_eq!(atribuidos(&pasta).len(), 10);
     replay(Motor::novo().unwrap(), &pasta, u64::MAX).unwrap();
 }
 

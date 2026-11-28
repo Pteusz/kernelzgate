@@ -14,6 +14,8 @@ pub const ALFA: f64 = 0.3;
 pub const LIMIAR: f64 = -0.5;
 /// Carimbo de quem respondeu a uma entrada que não voltou.
 pub const NAO_VOLTOU: &str = "quebra:nao-voltou";
+/// Entrada que não voltou sem nada que diga de quem descontar.
+pub const SEM_ATRIBUICAO: &str = "desconhecido:atribuicao";
 
 /// (quem pede — `None` é o host —, encaixe).
 pub type Posto = (Option<String>, String);

@@ -14,7 +14,7 @@ use crate::forma;
 use crate::juiz::{self, bytes, Juizes, CONFIRMAR, VERIFICAR};
 use crate::membrana::{abrir, Diario, Efeitos};
 use crate::motor::{Limites, Motor};
-use crate::placar::{Placar, Posto, NAO_VOLTOU};
+use crate::placar::{Placar, Posto, NAO_VOLTOU, SEM_ATRIBUICAO};
 use crate::recorrencia::{Recorrencia, JANELA_PADRAO};
 use crate::unidade::Unidade;
 
@@ -112,23 +112,31 @@ impl Nucleo {
 
     pub fn processar(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
         let (origem, saida) = self.responder(entrada)?;
-        self.atribuir(origem)?;
+        self.atribuir()?;
         Ok((origem, saida))
     }
 
-    /// Se a entrada fechou uma janela em queda, desconta de quem respondeu.
-    fn atribuir(&mut self, origem: u64) -> Result<()> {
+    /// Se a entrada fechou uma janela em queda, cada entrada que não voltou
+    /// desconta da passagem de menor folga, ou fica sem atribuição. Os
+    /// carimbos levam a `origem` da entrada que não voltou.
+    fn atribuir(&mut self) -> Result<()> {
         self.recorrencia.atualizar(&abrir(&self.diario))?;
-        for ((consumidor, encaixe), unidade) in self.recorrencia.perdidos() {
-            let carimbo = Carimbo {
+        for (origem, escolhidas) in self.recorrencia.perdidos() {
+            let carimbo = |(consumidor, encaixe): Posto, ocupante, resultado: &str| Carimbo {
                 encaixe,
                 consumidor,
-                ocupante: Some(unidade),
+                ocupante,
                 combustivel_usado: 0,
                 folga: 0.0,
-                resultado: NAO_VOLTOU.into(),
+                resultado: resultado.into(),
             };
-            carimbar(&self.diario, &carimbo, origem)?;
+            let carimbos: Vec<Carimbo> = match escolhidas {
+                Some(e) => e.into_iter().map(|(posto, u)| carimbo(posto, Some(u), NAO_VOLTOU)).collect(),
+                None => vec![carimbo((None, TRATAR_ENTRADA.into()), None, SEM_ATRIBUICAO)],
+            };
+            for c in carimbos {
+                carimbar(&self.diario, &c, origem)?;
+            }
         }
         Ok(())
     }

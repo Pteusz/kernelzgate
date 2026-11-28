@@ -108,11 +108,23 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   janelas recomeçam.
 - Cada nível tem a sua taxa. Queda = taxa menor que 80% da taxa anterior do
   mesmo nível; a primeira comparação possível é na terceira janela.
-- Atribuição: para cada entrada respondida da janela anterior que não voltou
-  (num nível em queda), um −1 por posto e unidade que respondeu `ok`,
-  incluídos verificador e confirmador. Sai como carimbo `quebra:nao-voltou`.
-- Com isso a própria unidade que respondeu também pode degradar, não só o
-  verificador: a especificação manda descontar de todos.
+- Atribuição: ver a seção da E8.
+
+## Atribuição pela folga (E8)
+
+- Os carimbos dos próprios juízes não entram na comparação: a folga 1,0 deles
+  não é medida. Sem isso, um verificador que dá 0,9 a tudo faria todas as
+  unidades "diferirem" dele e pagarem juntas.
+- Passagens feitas por dependências **de um juiz** não são julgadas (folga 1,0)
+  e entram na comparação como as outras.
+- Uma passagem só conta como "todas iguais": não há com o que comparar.
+- Consequência: um verificador que aprova tudo com a mesma folga não faz ninguém
+  perder contador por recorrência, nem ele próprio. A recorrência só descobre
+  quem errou se o verificador distinguir folgas.
+- Os carimbos de atribuição levam a `origem` da entrada que não voltou. Por isso
+  o replay delimita o bloco de uma entrada pela posição no log, não pela origem.
+- `desconhecido:atribuicao` é gravado um por entrada, sem ocupante, no posto de
+  entrada do host.
 
 ## Multisite e deploy (E7)
 

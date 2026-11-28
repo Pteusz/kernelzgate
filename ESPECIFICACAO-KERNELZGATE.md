@@ -3,6 +3,7 @@
 Esta especificação é o contrato da construção. Ela descreve **o que** o núcleo
 precisa fazer e **como saber que falhou**. Onde ela não decide, decida pelo mais
 simples que passe nos testes da etapa e registre a decisão em `DECISOES.md`.
+As correções das etapas E8 a E12 estão em `CORRECOES-V1.md`.
 
 ## 0. Contexto e regras de trabalho
 
@@ -185,9 +186,15 @@ Entrada de fora no V1: **HTTP** (uma rota genérica `POST /entrada/<instancia>`)
   (mesmo emissor) e no nível 1 (mesmo tipo de pedido) com o primitivo.
 - Recorrência = fração das assinaturas vistas na janela anterior que voltaram
   na janela atual (janela configurável; o padrão é 100 entradas).
-- **Atribuição no V1:** se a recorrência cai mais que 20% entre janelas, cada
-  unidade que respondeu às entradas que não voltaram recebe −1 no contador.
-  Isso inclui o verificador que as aprovou.
+- **Atribuição:** se a recorrência cai mais que 20% entre janelas, para cada
+  entrada que não voltou o host junta os carimbos `ok` dela (os das passagens
+  julgadas; os do verificador e do confirmador não são julgados e ficam de fora):
+  - folgas diferentes: −1 só na passagem de **menor folga** (empate exato na
+    menor: todas as empatadas), carimbado `quebra:nao-voltou`;
+  - folgas todas iguais (por exemplo, sem verificador) ou uma passagem só:
+    ninguém é descontado e o host grava `desconhecido:atribuicao`.
+
+  Os dois carimbos levam a `origem` da entrada que não voltou.
 
 ## 6. Multisite
 
@@ -211,8 +218,9 @@ tabela de critérios da premissa.
 | E3 Encaixe | leitura do WIT → grafo, resolução por saliência, adaptador | o host referencia unidade por nome; C3a/C3b refeitos com componentes reais divergem do oráculo |
 | E4 Laço | entrada HTTP, carimbo, contador, degradação e nova resolução | uma unidade que trapa não é substituída pela próxima candidata sem reiniciar o host |
 | E5 Membrana | efeitos, confirmador e verificador como encaixes | um efeito irreversível acontece sem ocupante do confirmador |
-| E6 Fim genérico | recorrência em dois níveis e atribuição | um verificador simulado que aprova saídas ruins não degrada |
+| E6 Fim genérico | recorrência em dois níveis | a queda de recorrência não é percebida, ou não sobrevive ao reinício |
 | E7 Multisite e deploy | duas instâncias no mesmo binário, script de release | atualizar uma instância depende da outra; o deploy em VPS limpa passa de 5 min de máquina |
+| E8 Atribuição pela folga | desconto só na menor folga | desconta de mais de uma unidade numa cadeia 0,9 / 0,3 / 0,9; alguém perde contador sem verificador; `desconhecido:atribuicao` não aparece |
 
 Unidades de teste: escritas em Rust (`cargo component`), mínimas e dentro de
 `testes/unidades/`. Exemplos: `eco`, `soma`, `trapa`, `laco-infinito`,

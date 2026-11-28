@@ -1,11 +1,12 @@
 //! Fim genérico: quem volta. Assinaturas de cada entrada, em janelas, tiradas
-//! do log; quando a recorrência cai, diz quem respondeu ao que não voltou.
+//! do log; quando a recorrência cai, diz, pela folga, de quem descontar.
 
 use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
 
 use crate::base::{Base, HOST};
+use crate::juiz::{CONFIRMAR, VERIFICAR};
 use crate::nucleo::{Carimbo, Entrada, TRATAR_ENTRADA};
 use crate::placar::Posto;
 use crate::primitivo::{identidade_no_nivel, Grafo, No};
@@ -19,10 +20,26 @@ const NIVEIS: [u8; 2] = [0, 1];
 
 type Assinatura = [u8; 32];
 
+type Passagem = ((Posto, String), f32);
+
+/// De quem descontar. `None` = não há folgas diferentes para escolher.
+pub type Atribuicao = Option<BTreeSet<(Posto, String)>>;
+
+/// Só as passagens de menor folga, e só se houver diferença entre elas.
+fn escolher(passagens: &[Passagem]) -> Atribuicao {
+    let menor = passagens.iter().map(|p| p.1).min_by(f32::total_cmp)?;
+    if passagens.iter().all(|p| p.1 == menor) {
+        return None;
+    }
+    Some(passagens.iter().filter(|p| p.1 == menor).map(|p| p.0.clone()).collect())
+}
+
 struct Passada {
     seq: u64,
     assinaturas: [Assinatura; 2],
-    ocupantes: BTreeSet<(Posto, String)>,
+    /// Carimbos `ok` julgáveis da entrada. Os dos juízes ficam de fora: a
+    /// folga 1,0 deles não é medida de nada.
+    passagens: Vec<Passagem>,
     respondida: bool,
 }
 
@@ -68,7 +85,7 @@ impl Recorrencia {
                     self.atual.push(Passada {
                         seq: e.seq,
                         assinaturas: assinar(&serde_json::from_slice(&e.valor)?),
-                        ocupantes: BTreeSet::new(),
+                        passagens: Vec::new(),
                         respondida: false,
                     });
                 }
@@ -78,7 +95,10 @@ impl Recorrencia {
                     let Some(unidade) = c.ocupante else { continue };
                     if c.resultado == "ok" {
                         passada.respondida |= c.consumidor.is_none() && c.encaixe == TRATAR_ENTRADA;
-                        passada.ocupantes.insert(((c.consumidor, c.encaixe), unidade));
+                        let de_juiz = c.consumidor.is_none() && [VERIFICAR, CONFIRMAR].contains(&c.encaixe.as_str());
+                        if !de_juiz {
+                            passada.passagens.push((((c.consumidor, c.encaixe), unidade), c.folga));
+                        }
                     }
                 }
                 _ => {}
@@ -100,8 +120,8 @@ impl Recorrencia {
     }
 
     /// Chamado ao fim de cada entrada. Se ela fechou uma janela em queda, um
-    /// item por (entrada que não voltou, posto, unidade que respondeu).
-    pub fn perdidos(&self) -> Vec<(Posto, String)> {
+    /// item por entrada que não voltou: o seq dela e de quem descontar.
+    pub fn perdidos(&self) -> Vec<(u64, Atribuicao)> {
         if self.atual.len() != self.janela {
             return Vec::new();
         }
@@ -111,7 +131,28 @@ impl Recorrencia {
         self.anterior
             .iter()
             .filter(|p| p.respondida && [0, 1].iter().any(|&n| caiu[n] && !voltaram[n].contains(&p.assinaturas[n])))
-            .flat_map(|p| p.ocupantes.iter().cloned())
+            .map(|p| (p.seq, escolher(&p.passagens)))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn passagem(unidade: &str, folga: f32) -> Passagem {
+        (((None, "e".into()), unidade.into()), folga)
+    }
+
+    #[test]
+    fn menor_folga_empate_e_sem_informacao() {
+        let nomes = |a: Atribuicao| a.map(|s| s.into_iter().map(|p| p.1).collect::<Vec<_>>());
+        let diferentes = [passagem("a", 0.9), passagem("b", 0.3), passagem("c", 0.9)];
+        assert_eq!(nomes(escolher(&diferentes)), Some(vec!["b".to_string()]));
+        let empate = [passagem("a", 0.3), passagem("b", 0.3), passagem("c", 0.9)];
+        assert_eq!(nomes(escolher(&empate)), Some(vec!["a".to_string(), "b".to_string()]));
+        assert_eq!(escolher(&[passagem("a", 1.0), passagem("b", 1.0)]), None);
+        assert_eq!(escolher(&[passagem("a", 0.2)]), None);
+        assert_eq!(escolher(&[]), None);
     }
 }

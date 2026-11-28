@@ -50,7 +50,7 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
                     unidades.insert(hash.clone(), compiladas[hash].clone());
                 }
                 nucleo.unidades = unidades;
-                let da_entrada: Vec<&Evento> = gravados.iter().filter(|g| g.origem == e.seq).collect();
+                let da_entrada = bloco(&gravados, e.seq);
                 if depende_do_relogio(&da_entrada) {
                     nao_reexecutadas += 1;
                     copiar(&nucleo, &gravados, &da_entrada)?;
@@ -74,6 +74,12 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
         bail!("replay diverge: {} eventos gravados, {} obtidos", esperados.len(), obtidos.len());
     }
     Ok(Relatorio { eventos: obtidos.len(), entradas, nao_reexecutadas })
+}
+
+/// Eventos gravados enquanto a entrada de `seq` era atendida.
+fn bloco(gravados: &[Evento], seq: u64) -> Vec<&Evento> {
+    let abre = |e: &Evento| e.dono == HOST && matches!(e.chave.as_str(), "entrada" | "unidades" | "janela");
+    gravados.iter().filter(|e| e.seq > seq).take_while(|e| !abre(e)).collect()
 }
 
 /// Respostas de efeito gravadas para uma entrada.
