@@ -31,7 +31,7 @@ pub fn abrir(diario: &Diario) -> MutexGuard<'_, Base> {
 /// Contexto de uma chamada: quem está chamando e em nome de qual entrada.
 pub struct Contexto {
     pub mundo: Arc<Mundo>,
-    /// Hash da unidade em execução. É o único namespace que ela alcança.
+    /// Hash da unidade em execução. Define o único namespace que ela alcança.
     pub dono: String,
     pub origem: u64,
     /// Um encaixe desta chamada quebrou: a falha não é desta unidade.
@@ -68,6 +68,8 @@ pub enum Efeitos {
     Reais(PathBuf),
     /// Replay: as respostas gravadas da entrada, em ordem. Nada sai do processo.
     Gravados(Mutex<VecDeque<Resposta>>),
+    /// Ensaio: nada é executado.
+    Nenhum,
 }
 
 #[derive(ComponentType, Lift)]
@@ -122,7 +124,7 @@ async fn pedir(mundo: Arc<Mundo>, p: Pedido, origem: u64, de_juiz: bool) -> anyh
     let negado = negar(&mundo, &p, origem, de_juiz).await?;
     // Retira só aqui: pedidos aninhados são gravados antes de quem os causou.
     let gravada = match &*mundo.efeitos {
-        Efeitos::Reais(_) => None,
+        Efeitos::Reais(_) | Efeitos::Nenhum => None,
         Efeitos::Gravados(fila) => {
             let proxima = fila.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
             Some(proxima.ok_or_else(|| anyhow!("replay: efeito sem resposta gravada"))?)
@@ -131,7 +133,7 @@ async fn pedir(mundo: Arc<Mundo>, p: Pedido, origem: u64, de_juiz: bool) -> anyh
     let resposta = match (negado, gravada, &*mundo.efeitos) {
         (Some(r), _, _) | (None, Some(r), _) => r,
         (None, None, Efeitos::Reais(externo)) => executar(&p.tipo, &p.carga, externo)?,
-        (None, None, Efeitos::Gravados(_)) => Resposta::Recusado,
+        (None, None, _) => Resposta::Recusado,
     };
     let feito = Efetuado { tipo: p.tipo, resposta: resposta.clone() };
     abrir(&mundo.diario).inserir(HOST, "efeito", &serde_json::to_vec(&feito)?, origem)?;
@@ -167,15 +169,20 @@ pub fn ligar(linker: &mut Linker<Estado<Contexto>>, efeito_assincrono: bool) -> 
             Err(ErroBase::ForaDoNamespace)
         } else if chave.len() > TAMANHO_CHAVE || valor.len() > TAMANHO_VALOR {
             Err(ErroBase::TamanhoExcedido)
+        } else if !c.mundo.linhagens.grava(&c.dono) {
+            // Versão sucedida: as chaves já não são dela.
+            Err(ErroBase::ForaDoNamespace)
         } else {
-            Ok(abrir(&c.mundo.diario).inserir(&c.dono, &chave, &valor, c.origem).map_err(falha)?.versao)
+            let dono = c.mundo.linhagens.dados(&c.dono);
+            Ok(abrir(&c.mundo.diario).inserir(dono, &chave, &valor, c.origem).map_err(falha)?.versao)
         };
         Ok((r,))
     })
     .map_err(erro)?;
     base.func_wrap("ler", |loja: Loja, (chave,): (String,)| {
         let c = &loja.data().contexto;
-        let v = if chave_valida(&chave) { abrir(&c.mundo.diario).ler(&c.dono, &chave).map_err(falha)? } else { None };
+        let dono = c.mundo.linhagens.dados(&c.dono);
+        let v = if chave_valida(&chave) { abrir(&c.mundo.diario).ler(dono, &chave).map_err(falha)? } else { None };
         Ok((v,))
     })
     .map_err(erro)?;

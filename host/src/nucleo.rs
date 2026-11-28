@@ -1,6 +1,6 @@
 //! O laço: entrada → resolução → chamada → carimbo. Usado pela instância e pelo replay.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Result};
@@ -12,11 +12,12 @@ use crate::chamada::{chamar, Mundo};
 use crate::encaixe::{Cache, Resolucao};
 use crate::forma;
 use crate::juiz::{self, bytes, Juizes, CONFIRMAR, VERIFICAR};
+use crate::linhagem::{Juizo, Linhagens, Manifesto, Registro, ENSAIO, FUNDACAO};
 use crate::membrana::{abrir, Diario, Efeitos};
 use crate::motor::{Limites, Motor};
 use crate::placar::{Placar, Posto, NAO_VOLTOU, SEM_ATRIBUICAO};
 use crate::recorrencia::{Recorrencia, JANELA_PADRAO};
-use crate::unidade::Unidade;
+use crate::unidade::{Unidade, ESTADO};
 
 /// Encaixe do host onde chega o que vem de fora.
 pub const TRATAR_ENTRADA: &str = "kernelzgate:nucleo/tratar-entrada@0.1.0";
@@ -61,6 +62,11 @@ pub struct Nucleo {
     pub efeitos: Arc<Efeitos>,
     /// Entradas por janela de recorrência.
     pub janela: usize,
+    /// Manifestos conferidos das unidades instaladas, por hash.
+    pub manifestos: BTreeMap<String, Manifesto>,
+    /// Replay: eventos de linhagem da próxima entrada. `None` = decidir aqui.
+    pub admissoes: Option<VecDeque<(String, Vec<u8>)>>,
+    linhagens: Linhagens,
     recorrencia: Recorrencia,
     cache: Cache,
     placar: Placar,
@@ -76,6 +82,9 @@ impl Nucleo {
             limites: Limites::default(),
             efeitos: Arc::new(efeitos),
             janela: JANELA_PADRAO,
+            manifestos: BTreeMap::new(),
+            admissoes: None,
+            linhagens: Linhagens::default(),
             recorrencia: Recorrencia::default(),
             cache: Cache::default(),
             placar: Placar::default(),
@@ -116,6 +125,110 @@ impl Nucleo {
         Ok(())
     }
 
+    /// Quem pertence a qual linhagem, em dia com a base.
+    pub fn linhagens(&mut self) -> Result<&Linhagens> {
+        self.linhagens.atualizar(&abrir(&self.diario))?;
+        Ok(&self.linhagens)
+    }
+
+    /// Decide os manifestos novos antes de a entrada ser atendida.
+    fn admitir(&mut self) -> Result<()> {
+        if let Some(gravadas) = &mut self.admissoes {
+            for (chave, valor) in gravadas.drain(..) {
+                abrir(&self.diario).inserir(HOST, &chave, &valor, 0)?;
+            }
+            self.linhagens()?;
+            return Ok(());
+        }
+        self.linhagens()?;
+        let manifestos: Vec<Manifesto> =
+            self.manifestos.values().filter(|m| self.unidades.contains_key(&m.hash)).cloned().collect();
+        // De novo enquanto alguém entra: a anterior pode vir depois na lista.
+        let mut mudou = true;
+        while mudou {
+            mudou = false;
+            for m in &manifestos {
+                let (chave, registro) = match self.linhagens.julgar(m) {
+                    Juizo::Fundar => (FUNDACAO, Registro::novo(m, false, None)),
+                    Juizo::Sucedida => {
+                        (ENSAIO, Registro::novo(m, false, Some("a anterior já foi sucedida".into())))
+                    }
+                    Juizo::Ensaiar => match self.ensaiar(m)? {
+                        Some(Ok(())) => (ENSAIO, Registro::novo(m, true, None)),
+                        Some(Err(motivo)) => (ENSAIO, Registro::novo(m, false, Some(motivo))),
+                        // Não há como chamar a unidade agora: fica para depois.
+                        None => continue,
+                    },
+                    Juizo::Membro | Juizo::Pendente | Juizo::Invalido(_) => continue,
+                };
+                abrir(&self.diario).inserir(HOST, chave, &serde_json::to_vec(&registro)?, 0)?;
+                self.linhagens()?;
+                mudou = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// A versão nova lê o retrato da anterior numa cópia descartável: nada do
+    /// que ela fizer sai dali. `None` = ela não roda, não há o que ensaiar.
+    fn ensaiar(&mut self, m: &Manifesto) -> Result<Option<Result<(), String>>> {
+        let anterior = m.anterior.as_deref().ok_or_else(|| anyhow!("ensaio sem anterior"))?;
+        let dono = self.linhagens.dados(anterior).to_string();
+        let retrato = abrir(&self.diario).retrato(&dono)?;
+        let unidade = self.unidades[&m.hash].clone();
+        if retrato.is_empty() {
+            return Ok(Some(Ok(())));
+        }
+        if !unidade.le_estado {
+            return Ok(Some(Err("sem a interface estado, e a anterior gravou chaves".into())));
+        }
+        let Some(ligacao) = Resolucao::nova(&self.unidades, &mut self.cache, &self.placar).isolada(&unidade)
+        else {
+            return Ok(None);
+        };
+        let nome = abrir(&self.diario).instancia().to_string();
+        let copia = Base::em_memoria(&nome)?;
+        for (chave, valor) in &retrato {
+            copia.inserir(&dono, chave, valor, 0)?;
+        }
+        let mut linhagens = self.linhagens.clone();
+        linhagens.aplicar(&Registro::novo(m, true, None));
+        let mundo = Arc::new(Mundo {
+            motor: self.motor.clone(),
+            diario: Arc::new(Mutex::new(copia)),
+            limites: self.limites,
+            juizes: Juizes { verificador: None, confirmador: None },
+            efeitos: Arc::new(Efeitos::Nenhum),
+            linhagens: Arc::new(linhagens),
+        });
+        let combustivel = self.limites.combustivel;
+        for (chave, valor) in retrato {
+            let args = vec![Val::String(chave.clone()), bytes(&valor)];
+            let c = self.rt.block_on(chamar(
+                mundo.clone(),
+                ligacao.clone(),
+                ESTADO.into(),
+                "ler-estado".into(),
+                args,
+                1,
+                0,
+                combustivel,
+                true,
+            ));
+            let motivo = match c.resultado.as_deref() {
+                Ok([Val::Result(Ok(_))]) => continue,
+                Ok([Val::Result(Err(Some(v)))]) => match &**v {
+                    Val::String(s) => s.chars().take(200).collect(),
+                    _ => "recusada".into(),
+                },
+                Ok(_) => "resposta fora do contrato".into(),
+                Err(m) => format!("quebra:{m}"),
+            };
+            return Ok(Some(Err(format!("chave {chave}: {motivo}"))));
+        }
+        Ok(Some(Ok(())))
+    }
+
     pub fn processar(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
         let (origem, saida) = self.responder(entrada)?;
         self.atribuir()?;
@@ -150,6 +263,7 @@ impl Nucleo {
     fn responder(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
         self.registrar()?;
         self.placar()?;
+        self.admitir()?;
         let origem = abrir(&self.diario).inserir(HOST, "entrada", &serde_json::to_vec(entrada)?, 0)?.seq;
         let mut resolucao = Resolucao::nova(&self.unidades, &mut self.cache, &self.placar);
         let posto: Posto = (None, TRATAR_ENTRADA.into());
@@ -191,6 +305,7 @@ impl Nucleo {
             limites: self.limites,
             juizes,
             efeitos: self.efeitos.clone(),
+            linhagens: Arc::new(self.linhagens.clone()),
         });
         let combustivel = self.limites.combustivel;
         let (c, resultado) = self.rt.block_on(async {

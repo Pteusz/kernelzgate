@@ -187,3 +187,27 @@ Unidades novas: `dobrador`, `dobrador-lento`, `pede-dobro`,
 `entrada-assincrona`, `confirmador-lento`.
 
 Total: 54 testes passando.
+
+## E11 — Linhagem e herança de dados (concluída)
+
+Uma versão nova herda a base da anterior com manifesto assinado pela mesma chave
+e ensaio isolado aprovado (interface opcional `estado`).
+
+Testes (`host/tests/e11_linhagem.rs`, 8/8):
+
+- herança: a versão nova lê e grava as chaves; a antiga lê e recebe
+  `fora-do-namespace` ao gravar, também depois de reabrir; replay inteiro e até
+  antes da herança;
+- outra chave, ou sem manifesto: não herda;
+- assinatura adulterada: sem linhagem, motivo visível;
+- `ler-estado` recusa uma chave: convivem, motivo no log;
+- ensaio que pede efeitos e grava: efeitos recusados, nada na base nem no
+  arquivo externo;
+- ensaio em laço: falha pelo orçamento;
+- sem `estado`: herda só se não havia chave;
+- anterior já sucedida: não passa os dados de novo.
+
+Unidades novas: `guarda-nova`, `guarda-recusa`, `guarda-sem-estado`,
+`guarda-curiosa` (a versão 1 é a `anotador`).
+
+Total: 62 testes passando.

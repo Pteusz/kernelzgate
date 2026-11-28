@@ -96,12 +96,54 @@ replay precisa).
 ### 2.2 Base
 
 - Tabela de eventos só-insert: `(seq, lamport, instancia, dono, chave, versao, valor, origem)`.
-- `dono` = hash da unidade que gravou. Gravar fora do namespace é recusado
+- `dono` = hash da unidade que gravou, ou, numa linhagem (seção 2.3), o hash da
+  versão que criou os dados. Gravar fora do namespace é recusado
   **por construção** (a unidade não tem como pedir o namespace de outra).
 - O derivado nunca é gravado. Visões e estado atual são reconstruídos.
 - **Replay:** `kernelzgate replay <instancia> --ate <seq>` reexecuta a partir
   das entradas e respostas gravadas e confere que o resultado é idêntico.
 - Armazenamento: SQLite por instância é suficiente no V1.
+
+### 2.3 Linhagem e herança de dados
+
+Uma versão nova (outro hash) só herda a base da anterior com **linhagem**
+assinada **e** ensaio aprovado.
+
+Manifesto opcional `<nome>.linhagem.json`, ao lado de `<nome>.wasm`:
+
+```json
+{ "linhagem": "<id>", "hash": "<sha256 do wasm>", "anterior": "<hash|null>",
+  "chave_publica": "<ed25519, hex>", "assinatura": "<hex>" }
+```
+
+A assinatura é sobre o texto `linhagem|hash|anterior` (`null` sem anterior). A
+primeira versão funda a linhagem com a sua chave; toda seguinte é assinada pela
+mesma chave e aponta para um `anterior` que já é membro na instância. Manifesto
+inválido ou ausente: a unidade roda sem linhagem e não herda nada.
+
+Interface opcional, separada das de oferta (não ocupa encaixe):
+
+```wit
+interface estado {
+  ler-estado: func(chave: string, valor: list<u8>) -> result<_, string>;
+}
+```
+
+**Ensaio.** O host tira o retrato (versão mais recente de cada chave da
+anterior) e chama `ler-estado` para cada chave numa instância isolada da versão
+nova, sobre uma cópia descartável: efeitos recusados, nada vai para a base real,
+combustível e tempo próprios. Passa se todas devolvem `ok`. O resultado é
+gravado no log (`ensaio`), com o motivo da falha.
+
+| Linhagem | Ensaio | O que acontece |
+|---|---|---|
+| válida | passa | a nova herda: os dados passam a ser da linhagem, e ela lê e grava as chaves |
+| válida | falha | convivem: a anterior continua dona; a nova começa vazia |
+| inválida ou ausente | — | não herda; ocupa encaixes como qualquer unidade |
+| válida, sem `estado` | — | só herda se a anterior não tinha chave gravada |
+
+Depois da herança, as versões antigas leem mas não gravam (`fora-do-namespace`).
+O contador não é herdado. A unidade de migração fica fora desta versão.
 
 ## 3. Primitivo (correspondência estrutural em níveis)
 
@@ -242,6 +284,7 @@ tabela de critérios da premissa.
 | E8 Atribuição pela folga | desconto só na menor folga | desconta de mais de uma unidade numa cadeia 0,9 / 0,3 / 0,9; alguém perde contador sem verificador; `desconhecido:atribuicao` não aparece |
 | E9 Latente volta | recomeço por troca de verificador e último recurso | trocar o verificador não devolve a latente; a única candidata, latente, vira `nao-ligado`; o último recurso usa mais que meio combustível |
 | E10 Encaixe assíncrono | `async func` na entrada, nos encaixes e nos efeitos | unidade com função `async` em encaixe não roda; unidade síncrona não ocupa encaixe declarado `async`, ou o contrário; o replay de uma entrada com efeito `async` não reproduz; espera acima do limite não quebra com `tempo` |
+| E11 Linhagem | manifesto assinado, ensaio isolado e herança de dados | herda assinada com outra chave, sem manifesto ou com `ler-estado` recusando; o ensaio executa efeito ou grava na base real; a versão antiga ainda grava; o replay anterior à herança não reproduz |
 
 Unidades de teste: escritas em Rust (`cargo component`), mínimas e dentro de
 `testes/unidades/`. Exemplos: `eco`, `soma`, `trapa`, `laco-infinito`,

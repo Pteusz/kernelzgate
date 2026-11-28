@@ -12,11 +12,16 @@ use crate::forma::Interface;
 use crate::membrana::DO_HOST;
 use crate::motor::Motor;
 
+/// Interface do ensaio de herança. Não ocupa encaixe nenhum.
+pub const ESTADO: &str = "kernelzgate:nucleo/estado@0.1.0";
+
 pub struct Unidade {
     pub hash: String,
     pub componente: Arc<Component>,
     /// Encaixes: interfaces importadas que outra unidade precisa ocupar.
     pub importa: BTreeMap<String, Interface>,
+    /// Exporta `estado`: sabe responder a um ensaio.
+    pub le_estado: bool,
     /// Interfaces exportadas, pelo nome completo.
     pub exporta: BTreeMap<String, Interface>,
     /// Motivo pelo qual a unidade nunca pode rodar neste host.
@@ -56,7 +61,12 @@ impl Unidade {
         }
 
         let mut exporta = BTreeMap::new();
+        let mut le_estado = false;
         for (nome, externo) in tipo.exports(&motor.engine) {
+            if nome == ESTADO {
+                le_estado = true;
+                continue;
+            }
             if do_substrato(nome) {
                 continue;
             }
@@ -67,6 +77,6 @@ impl Unidade {
                 }
             }
         }
-        Ok(Unidade { hash: hash(bytes), componente, importa, exporta, problema })
+        Ok(Unidade { hash: hash(bytes), componente, importa, exporta, le_estado, problema })
     }
 }

@@ -8,6 +8,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::base::{Base, Evento, HOST};
 use crate::instancia::{nome_de, ARQUIVO_BASE, PASTA_OBJETOS};
+use crate::linhagem::{ENSAIO, FUNDACAO};
 use crate::membrana::{abrir, Efeitos, Efetuado};
 use crate::motor::Motor;
 use crate::nucleo::{Carimbo, Entrada, Nucleo};
@@ -30,6 +31,8 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
     let gravados = Base::abrir(&arquivo, &nome)?.eventos(u64::MAX)?;
     let semfila = Efeitos::Gravados(Mutex::default());
     let mut nucleo = Nucleo::novo(motor, Base::em_memoria(&nome)?, semfila)?;
+    // Ensaios não são refeitos: o resultado gravado é um fato do log.
+    nucleo.admissoes = Some(VecDeque::new());
     let mut compiladas: HashMap<String, Arc<Unidade>> = HashMap::new();
     let mut conjunto: Vec<String> = Vec::new();
     let (mut entradas, mut nao_reexecutadas) = (0, 0);
@@ -38,6 +41,11 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
         match e.chave.as_str() {
             "unidades" => conjunto = serde_json::from_slice(&e.valor)?,
             "janela" => nucleo.janela = serde_json::from_slice(&e.valor)?,
+            FUNDACAO | ENSAIO => {
+                if let Some(a) = &mut nucleo.admissoes {
+                    a.push_back((e.chave.clone(), e.valor.clone()));
+                }
+            }
             "entrada" => {
                 entradas += 1;
                 let mut unidades = BTreeMap::new();
@@ -53,6 +61,8 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
                 let da_entrada = bloco(&gravados, e.seq);
                 if depende_do_relogio(&da_entrada) {
                     nao_reexecutadas += 1;
+                    // A cópia já leva os eventos de linhagem pendentes.
+                    nucleo.admissoes = Some(VecDeque::new());
                     copiar(&nucleo, &gravados, &da_entrada)?;
                 } else {
                     nucleo.efeitos = Arc::new(Efeitos::Gravados(Mutex::new(respostas(&da_entrada)?)));
@@ -78,7 +88,9 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
 
 /// Eventos gravados enquanto a entrada de `seq` era atendida.
 fn bloco(gravados: &[Evento], seq: u64) -> Vec<&Evento> {
-    let abre = |e: &Evento| e.dono == HOST && matches!(e.chave.as_str(), "entrada" | "unidades" | "janela");
+    let abre = |e: &Evento| {
+        e.dono == HOST && matches!(e.chave.as_str(), "entrada" | "unidades" | "janela" | FUNDACAO | ENSAIO)
+    };
     gravados.iter().filter(|e| e.seq > seq).take_while(|e| !abre(e)).collect()
 }
 

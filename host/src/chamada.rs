@@ -14,6 +14,7 @@ use wasmtime::AsContextMut;
 use crate::adaptador::{converter, PlanoFuncao};
 use crate::encaixe::Ligacao;
 use crate::juiz::{self, Juizes};
+use crate::linhagem::Linhagens;
 use crate::membrana::{self, Contexto, Diario, Efeitos, DO_HOST};
 use crate::motor::{self, erro, Estado, Limites, Motor};
 use crate::nucleo::{carimbar, Carimbo};
@@ -25,6 +26,7 @@ pub struct Mundo {
     pub limites: Limites,
     pub juizes: Juizes,
     pub efeitos: Arc<Efeitos>,
+    pub linhagens: Arc<Linhagens>,
 }
 
 pub struct Chamada {

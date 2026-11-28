@@ -8,6 +8,7 @@ use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
 use crate::base::Base;
+use crate::linhagem::Manifesto;
 use crate::membrana::{Efeitos, ARQUIVO_EXTERNO};
 use crate::motor::Motor;
 use crate::nucleo::{Entrada, Nucleo, Saida};
@@ -52,6 +53,8 @@ pub struct Instancia {
     compiladas: HashMap<String, Arc<Unidade>>,
     /// Arquivos em `unidades/` que não puderam ser carregados, com o motivo.
     pub ignoradas: BTreeMap<String, String>,
+    /// Manifestos que não valem, com o motivo. A unidade roda sem linhagem.
+    pub sem_linhagem: BTreeMap<String, String>,
 }
 
 pub fn nome_de(pasta: &Path) -> Result<String> {
@@ -71,6 +74,7 @@ impl Instancia {
             nucleo: Nucleo::novo(motor, base, Efeitos::Reais(pasta.join(ARQUIVO_EXTERNO)))?,
             compiladas: HashMap::new(),
             ignoradas: BTreeMap::new(),
+            sem_linhagem: BTreeMap::new(),
         };
         i.recarregar()?;
         Ok(i)
@@ -81,6 +85,8 @@ impl Instancia {
         self.nucleo.janela = config(&self.pasta)?.janela;
         let mut atuais = BTreeMap::new();
         self.ignoradas.clear();
+        self.sem_linhagem.clear();
+        let mut manifestos = BTreeMap::new();
         let mut arquivos = std::fs::read_dir(self.pasta.join("unidades"))?
             .map(|e| e.map(|e| e.path()))
             .collect::<std::io::Result<Vec<PathBuf>>>()?;
@@ -107,9 +113,22 @@ impl Instancia {
                     }
                 },
             };
+            let manifesto = arquivo.with_extension("linhagem.json");
+            if manifesto.exists() {
+                match Manifesto::conferir(&std::fs::read(&manifesto)?, &hash) {
+                    Ok(m) => {
+                        manifestos.insert(hash.clone(), m);
+                    }
+                    Err(motivo) => {
+                        let nome = manifesto.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                        self.sem_linhagem.insert(nome, motivo);
+                    }
+                }
+            }
             atuais.insert(hash, unidade);
         }
         self.nucleo.unidades = atuais;
+        self.nucleo.manifestos = manifestos;
         Ok(())
     }
 

@@ -189,6 +189,11 @@ impl<'a> Resolucao<'a> {
         completo.then(|| Arc::new(Ligacao { unidade: u.clone(), elos, ultimo_recurso }))
     }
 
+    /// Liga uma unidade escolhida de fora, se ela roda.
+    pub fn isolada(&mut self, u: &Arc<Unidade>) -> Option<Arc<Ligacao>> {
+        self.rodam.contains(&u.hash).then(|| self.ligar(u, false, &mut Vec::new()))?
+    }
+
     /// Ocupante de um encaixe do próprio host: exige tipos idênticos.
     pub fn do_host(&mut self, posto: &Posto, forma: &Interface) -> Option<(Arc<Ligacao>, String)> {
         let unidades = self.unidades;

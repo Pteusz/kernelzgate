@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 use kernelzgate::instancia::Instancia;
+use kernelzgate::linhagem::Juizo;
 use kernelzgate::motor::Motor;
 use kernelzgate::replay;
 use kernelzgate::servidor::Servidor;
@@ -60,6 +61,26 @@ fn estado(pasta: &std::path::Path) -> Result<()> {
     }
     for (hash, motivo) in i.nucleo.nao_rodam()? {
         println!("não roda {}: {motivo}", curto(&hash));
+    }
+    for (arquivo, motivo) in &i.sem_linhagem {
+        println!("sem linhagem {arquivo}: {motivo}");
+    }
+    let manifestos: Vec<_> = i.nucleo.manifestos.values().cloned().collect();
+    let linhagens = i.nucleo.linhagens()?;
+    for (hash, m) in &linhagens.membros {
+        let grava = if linhagens.grava(hash) { "grava" } else { "só lê (sucedida)" };
+        println!("linhagem {}: {} {grava} em {}", m.linhagem, curto(hash), curto(linhagens.dados(hash)));
+        if let Some(motivo) = &m.motivo {
+            println!("  não herdou: {motivo}");
+        }
+    }
+    for m in &manifestos {
+        match linhagens.julgar(m) {
+            Juizo::Membro => {}
+            Juizo::Invalido(motivo) => println!("sem linhagem {}: {motivo}", curto(&m.hash)),
+            Juizo::Pendente => println!("sem linhagem {}: a anterior não está registrada", curto(&m.hash)),
+            _ => println!("linhagem {}: {} será decidida na próxima entrada", m.linhagem, curto(&m.hash)),
+        }
     }
     let placar = i.nucleo.placar()?;
     for ((consumidor, encaixe), ocupacao) in &placar.postos {

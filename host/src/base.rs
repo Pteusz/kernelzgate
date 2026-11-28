@@ -61,6 +61,10 @@ impl Base {
         Ok(Base { db, instancia: instancia.to_string() })
     }
 
+    pub fn instancia(&self) -> &str {
+        &self.instancia
+    }
+
     /// Acrescenta um evento. `origem` 0 significa "o próprio evento".
     pub fn inserir(&self, dono: &str, chave: &str, valor: &[u8], origem: u64) -> Result<Evento> {
         let (seq, lamport): (i64, i64) = self.db.query_row(
@@ -99,6 +103,16 @@ impl Base {
                 |r| r.get(0),
             )
             .optional()?)
+    }
+
+    /// A versão mais recente de cada chave do dono, em ordem de chave.
+    pub fn retrato(&self, dono: &str) -> Result<Vec<(String, Vec<u8>)>> {
+        let mut q = self.db.prepare(
+            "SELECT chave, valor FROM eventos AS e WHERE dono=?1 AND versao=
+             (SELECT MAX(versao) FROM eventos WHERE dono=?1 AND chave=e.chave) ORDER BY chave",
+        )?;
+        let linhas = q.query_map(params![dono], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(linhas.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     /// Eventos com seq <= `ate`, em ordem.

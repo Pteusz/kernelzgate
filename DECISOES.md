@@ -172,6 +172,35 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
 - `wasi:clocks` continua parado em zero, mas `wait-for` espera de verdade.
 - `base.gravar` e `base.ler` continuam síncronas: o contrato não pede `async`.
 
+## Linhagem e herança (E11)
+
+- Dados da linhagem ficam sob o `dono` da versão que os criou; herdar é passar a
+  apontar para esse dono. Nada é copiado nem reescrito.
+- Chave e assinatura em hexadecimal (ed25519, verificação estrita). O id não pode
+  conter `|`. Não há comando para assinar: quem publica assina o texto por fora.
+- Dois eventos: `linhagem` (fundação) e `ensaio` (cada versão seguinte). Quem é
+  membro, o dono dos dados e quem grava saem só deles.
+- A decisão é uma vez por hash, tomada antes da primeira entrada que vê o
+  manifesto, e não muda: tirar ou trocar o manifesto depois não revoga. Para
+  tentar de novo, outro binário (outro hash).
+- Manifesto inválido ou à espera da anterior não é gravado; `kernelzgate estado`
+  mostra o motivo.
+- Um id só é fundado uma vez por instância.
+- Só a versão que ainda grava pode passar os dados adiante. Uma segunda filha da
+  mesma anterior fica com `a anterior já foi sucedida` e começa vazia. Não há
+  como voltar para a versão antiga com direito de escrita.
+- A versão sucedida continua lendo e continua candidata nos encaixes; só não
+  grava. Como é a titular, pode seguir atendendo até sair de `unidades/`.
+- Uma unidade que já tinha dados próprios sob o hash dela e depois herda deixa de
+  enxergá-los.
+- Ensaio: uma chamada nova de `ler-estado` por chave, cada uma com o orçamento
+  padrão; para na primeira falha. O total cresce com o número de chaves. A cópia
+  descartável contém só o retrato: dependências da unidade não veem os próprios
+  dados ali.
+- Se a versão nova não roda (encaixe sem ocupante) e há chaves a ensaiar, nada é
+  gravado e o ensaio fica para depois.
+- O replay não refaz o ensaio: aplica o resultado gravado.
+
 ## Multisite e deploy (E7)
 
 - Um processo serve várias instâncias, uma linha de execução por instância.

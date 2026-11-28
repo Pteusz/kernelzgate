@@ -19,6 +19,11 @@ interface tratar-entrada {
   tratar: func(e: entrada) -> list<u8>;
 }
 
+/// Opcional: diz se esta versão sabe ler o que a anterior gravou.
+interface estado {
+  ler-estado: func(chave: string, valor: list<u8>) -> result<_, string>;
+}
+
 interface verificar {
   variant veredito { folga(f32), quebra(string) }
   verificar: func(encaixe: string, entrada: list<u8>, saida: list<u8>) -> veredito;
