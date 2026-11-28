@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::adaptador::{self, PlanoInterface};
 use crate::forma::Interface;
+use crate::placar::{Placar, Posto};
 use crate::primitivo::{no_nivel, NIVEIS, TAU};
 use crate::unidade::Unidade;
 
@@ -53,6 +54,8 @@ struct Candidato<'a> {
     unidade: &'a Arc<Unidade>,
     interface: &'a str,
     fecho: Arc<Fecho>,
+    titular: bool,
+    contador: f64,
 }
 
 fn saliencia(a: &Candidato, b: &Candidato) -> Ordering {
@@ -60,6 +63,8 @@ fn saliencia(a: &Candidato, b: &Candidato) -> Ordering {
         .nivel
         .cmp(&b.fecho.nivel)
         .then(b.fecho.folga.total_cmp(&a.fecho.folga))
+        .then(b.titular.cmp(&a.titular))
+        .then(b.contador.total_cmp(&a.contador))
         .then_with(|| a.unidade.hash.cmp(&b.unidade.hash))
         .then_with(|| a.interface.cmp(b.interface))
 }
@@ -67,13 +72,18 @@ fn saliencia(a: &Candidato, b: &Candidato) -> Ordering {
 pub struct Resolucao<'a> {
     unidades: &'a BTreeMap<String, Arc<Unidade>>,
     cache: &'a mut Cache,
+    placar: &'a Placar,
     /// Unidades que conseguem rodar: todo encaixe tem ocupante que também roda.
     rodam: HashSet<String>,
 }
 
 impl<'a> Resolucao<'a> {
-    pub fn nova(unidades: &'a BTreeMap<String, Arc<Unidade>>, cache: &'a mut Cache) -> Resolucao<'a> {
-        let mut r = Resolucao { unidades, cache, rodam: HashSet::new() };
+    pub fn nova(
+        unidades: &'a BTreeMap<String, Arc<Unidade>>,
+        cache: &'a mut Cache,
+        placar: &'a Placar,
+    ) -> Resolucao<'a> {
+        let mut r = Resolucao { unidades, cache, placar, rodam: HashSet::new() };
         // Ponto fixo a partir do vazio: ciclos de dependência nunca entram.
         loop {
             let mut novos = Vec::new();
@@ -92,9 +102,10 @@ impl<'a> Resolucao<'a> {
     /// Candidatos de um encaixe entre as unidades que rodam, do mais saliente.
     fn candidatos(&mut self, pede: &Unidade, import: &str) -> Vec<Candidato<'a>> {
         let unidades = self.unidades;
+        let posto: Posto = (Some(pede.hash.clone()), import.to_string());
         let mut v = Vec::new();
         for u in unidades.values() {
-            if u.hash == pede.hash || !self.rodam.contains(&u.hash) {
+            if u.hash == pede.hash || !self.rodam.contains(&u.hash) || self.placar.latente(&posto, &u.hash) {
                 continue;
             }
             for (nome, export) in &u.exporta {
@@ -103,14 +114,21 @@ impl<'a> Resolucao<'a> {
                     .cache
                     .0
                     .entry(chave)
-                    .or_insert_with(|| fechar(&pede.importa[import], export).map(Arc::new));
+                    .or_insert_with(|| fechar(&pede.importa[import], export).map(Arc::new))
+                    .clone();
                 if let Some(f) = fecho {
-                    v.push(Candidato { unidade: u, interface: nome, fecho: f.clone() });
+                    v.push(self.candidato(&posto, u, nome, f));
                 }
             }
         }
         v.sort_by(saliencia);
         v
+    }
+
+    fn candidato(&self, posto: &Posto, u: &'a Arc<Unidade>, interface: &'a str, fecho: Arc<Fecho>) -> Candidato<'a> {
+        let titular = self.placar.titular(posto, &u.hash);
+        let contador = self.placar.contador(posto, &u.hash);
+        Candidato { unidade: u, interface, fecho, titular, contador }
     }
 
     /// Por que a unidade não roda. `None` = roda.
@@ -119,7 +137,20 @@ impl<'a> Resolucao<'a> {
             return Some(p.clone());
         }
         let vazio = u.importa.keys().find(|i| self.candidatos(u, i).is_empty());
-        vazio.map(|i| format!("encaixe {i} não ligado"))
+        vazio.map(|i| {
+            let posto: Posto = (Some(u.hash.clone()), i.clone());
+            let degradadas = self.degradadas(&posto);
+            format!("encaixe {i} não ligado{degradadas}")
+        })
+    }
+
+    /// Complemento do motivo quando o posto já teve ocupante que degradou.
+    pub fn degradadas(&self, posto: &Posto) -> &'static str {
+        if self.unidades.keys().any(|h| self.placar.latente(posto, h)) {
+            " (candidatas degradadas)"
+        } else {
+            ""
+        }
     }
 
     /// Unidades que não rodam, com o motivo visível.
@@ -166,14 +197,21 @@ impl<'a> Resolucao<'a> {
     }
 
     /// Ocupante de um encaixe do próprio host: exige tipos idênticos.
-    pub fn do_host(&mut self, forma: &Interface) -> Option<(Arc<Ligacao>, String)> {
+    pub fn do_host(&mut self, posto: &Posto, forma: &Interface) -> Option<(Arc<Ligacao>, String)> {
         let unidades = self.unidades;
-        for u in unidades.values().filter(|u| self.rodam.contains(&u.hash)).cloned().collect::<Vec<_>>() {
-            let Some((nome, _)) = u.exporta.iter().find(|(_, e)| e.declarada == forma.declarada) else { continue };
-            if let Some(l) = self.ligar(&u, &mut Vec::new()) {
-                return Some((l, nome.clone()));
+        let mut v = Vec::new();
+        for u in unidades.values() {
+            if !self.rodam.contains(&u.hash) || self.placar.latente(posto, &u.hash) {
+                continue;
+            }
+            for (nome, export) in &u.exporta {
+                if export.declarada == forma.declarada {
+                    let fecho = Fecho { nivel: 0, folga: 1.0, plano: adaptador::identidade(forma) };
+                    v.push(self.candidato(posto, u, nome, Arc::new(fecho)));
+                }
             }
         }
-        None
+        v.sort_by(saliencia);
+        v.into_iter().find_map(|c| Some((self.ligar(c.unidade, &mut Vec::new())?, c.interface.to_string())))
     }
 }

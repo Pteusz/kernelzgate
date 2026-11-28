@@ -67,3 +67,19 @@ Testes, 7/7 passando (`host/tests/e3_encaixe.rs` e `host/src/adaptador.rs`):
 
 Com os mesmos componentes, exigindo similaridade 1,0, o oráculo não fecha a de
 elemento a mais.
+
+## E4 — Laço HTTP e degradação (concluída)
+
+`kernelzgate servir <instancia>...` atende `POST /entrada/<instancia>` em
+127.0.0.1; `kernelzgate estado <instancia>` mostra postos, contadores,
+latentes e o que não roda.
+
+Testes, 4/4 passando (`host/tests/e4_laco.rs` com o binário de verdade, e
+`host/src/placar.rs`):
+
+- a unidade que trapa é substituída pela candidata seguinte depois de duas
+  quebras, sem reiniciar o host;
+- o mesmo num encaixe entre unidades, sem descontar de quem chamou;
+- o contador sobrevive ao reinício e o replay é idêntico;
+- códigos 200, 404, 413, 502 e 503;
+- a conta da média móvel e o limiar, só no posto onde houve quebra.

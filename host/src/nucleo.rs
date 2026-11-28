@@ -13,6 +13,7 @@ use crate::encaixe::{Cache, Resolucao};
 use crate::forma;
 use crate::membrana::{abrir, Diario};
 use crate::motor::{Limites, Motor};
+use crate::placar::{Placar, Posto};
 use crate::unidade::Unidade;
 
 /// Encaixe do host onde chega o que vem de fora.
@@ -56,6 +57,7 @@ pub struct Nucleo {
     pub unidades: BTreeMap<String, Arc<Unidade>>,
     pub limites: Limites,
     cache: Cache,
+    placar: Placar,
     rt: tokio::runtime::Runtime,
 }
 
@@ -67,13 +69,21 @@ impl Nucleo {
             unidades: BTreeMap::new(),
             limites: Limites::default(),
             cache: Cache::default(),
+            placar: Placar::default(),
             rt: tokio::runtime::Builder::new_current_thread().enable_time().build()?,
         })
     }
 
+    /// Contadores e titulares, em dia com a base.
+    pub fn placar(&mut self) -> Result<&Placar> {
+        self.placar.atualizar(&abrir(&self.diario))?;
+        Ok(&self.placar)
+    }
+
     /// Unidades que não rodam, com o motivo.
-    pub fn nao_rodam(&mut self) -> BTreeMap<String, String> {
-        Resolucao::nova(&self.unidades, &mut self.cache).motivos()
+    pub fn nao_rodam(&mut self) -> Result<BTreeMap<String, String>> {
+        self.placar()?;
+        Ok(Resolucao::nova(&self.unidades, &mut self.cache, &self.placar).motivos())
     }
 
     /// Grava o conjunto de unidades quando muda: é o que o replay precisa saber.
@@ -88,9 +98,11 @@ impl Nucleo {
 
     pub fn processar(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
         self.registrar_unidades()?;
+        self.placar()?;
         let origem = abrir(&self.diario).inserir(HOST, "entrada", &serde_json::to_vec(entrada)?, 0)?.seq;
-        let mut resolucao = Resolucao::nova(&self.unidades, &mut self.cache);
-        let Some((ligacao, interface)) = resolucao.do_host(&forma::tratar_entrada()) else {
+        let mut resolucao = Resolucao::nova(&self.unidades, &mut self.cache, &self.placar);
+        let posto: Posto = (None, TRATAR_ENTRADA.into());
+        let Some((ligacao, interface)) = resolucao.do_host(&posto, &forma::tratar_entrada()) else {
             let motivos: Vec<String> = resolucao
                 .motivos()
                 .iter()
@@ -105,7 +117,7 @@ impl Nucleo {
                 resultado: "nao-ligado".into(),
             };
             carimbar(&self.diario, &carimbo, origem)?;
-            let mut texto = "tratar-entrada não ligado".to_string();
+            let mut texto = format!("tratar-entrada não ligado{}", resolucao.degradadas(&posto));
             if !motivos.is_empty() {
                 texto = format!("{texto} ({})", motivos.join("; "));
             }

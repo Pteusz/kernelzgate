@@ -103,10 +103,20 @@ impl Base {
 
     /// Eventos com seq <= `ate`, em ordem.
     pub fn eventos(&self, ate: u64) -> Result<Vec<Evento>> {
+        self.entre(0, ate)
+    }
+
+    /// Eventos com seq > `depois`, em ordem.
+    pub fn desde(&self, depois: u64) -> Result<Vec<Evento>> {
+        self.entre(depois, u64::MAX)
+    }
+
+    fn entre(&self, depois: u64, ate: u64) -> Result<Vec<Evento>> {
         let mut q = self.db.prepare(
-            "SELECT seq,lamport,instancia,dono,chave,versao,valor,origem FROM eventos WHERE seq<=?1 ORDER BY seq",
+            "SELECT seq,lamport,instancia,dono,chave,versao,valor,origem FROM eventos WHERE seq>?1 AND seq<=?2 ORDER BY seq",
         )?;
-        let linhas = q.query_map(params![ate.min(i64::MAX as u64) as i64], |r| {
+        let limite = |n: u64| n.min(i64::MAX as u64) as i64;
+        let linhas = q.query_map(params![limite(depois), limite(ate)], |r| {
             Ok(Evento {
                 seq: r.get::<_, i64>(0)? as u64,
                 lamport: r.get::<_, i64>(1)? as u64,

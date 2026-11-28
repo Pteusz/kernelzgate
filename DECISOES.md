@@ -62,3 +62,20 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   quem chamou. Se o ocupante quebra, quem chamou é carimbado
   `quebra:dependencia`.
 - A folga do carimbo é a do verificador (1,0 sem verificador), não a do encaixe.
+
+## Contador, degradação e HTTP (E4)
+
+- Posto = (quem pede, encaixe); o host é um dos que pedem. Contador por unidade
+  em cada posto.
+- Média móvel `c += 0,3·(±1 − c)`, começando em 0; latente se `c < −0,5`. Sem
+  histórico, duas quebras; depois de muitos acertos, quatro.
+- `quebra:dependencia` e `nao-ligado` não contam.
+- Contadores não são gravados: saem dos carimbos do log.
+- Escolha: menor nível, maior folga, titular (último ocupante), contador, hash.
+  Candidata nova de mesmo fecho não tira a titular antes de ela degradar.
+- Não há volta automática: a latente fica fora daquele posto. Uma versão nova
+  tem outro hash e começa do zero.
+- HTTP só em 127.0.0.1, porta 8620 por padrão, uma entrada por vez (uma unidade
+  lenta atrasa as outras até o limite de tempo). `x-emissor` e `x-tipo` são
+  opcionais (`anonimo`, `geral`). Corpo até 256 KiB. 200 ok, 502 quebra,
+  503 não ligado, 404, 413.
