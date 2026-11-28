@@ -1,14 +1,14 @@
 //! Replay: reexecuta as entradas gravadas numa base nova e compara evento a evento.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{bail, Context, Result};
 
 use crate::base::{Base, Evento, HOST};
 use crate::instancia::{nome_de, ARQUIVO_BASE, PASTA_OBJETOS};
-use crate::membrana::abrir;
+use crate::membrana::{abrir, Efeitos, Efetuado};
 use crate::motor::Motor;
 use crate::nucleo::{Carimbo, Entrada, Nucleo};
 use crate::unidade::Unidade;
@@ -28,7 +28,8 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
     }
     let nome = nome_de(pasta)?;
     let gravados = Base::abrir(&arquivo, &nome)?.eventos(u64::MAX)?;
-    let mut nucleo = Nucleo::novo(motor, Base::em_memoria(&nome)?)?;
+    let semfila = Efeitos::Gravados(Mutex::default());
+    let mut nucleo = Nucleo::novo(motor, Base::em_memoria(&nome)?, semfila)?;
     let mut compiladas: HashMap<String, Arc<Unidade>> = HashMap::new();
     let mut conjunto: Vec<String> = Vec::new();
     let (mut entradas, mut nao_reexecutadas) = (0, 0);
@@ -53,6 +54,7 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
                     nao_reexecutadas += 1;
                     copiar(&nucleo, &gravados, &da_entrada)?;
                 } else {
+                    nucleo.efeitos = Arc::new(Efeitos::Gravados(Mutex::new(respostas(&da_entrada)?)));
                     nucleo.processar(&serde_json::from_slice::<Entrada>(&e.valor)?)?;
                 }
             }
@@ -71,6 +73,15 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
         bail!("replay diverge: {} eventos gravados, {} obtidos", esperados.len(), obtidos.len());
     }
     Ok(Relatorio { eventos: obtidos.len(), entradas, nao_reexecutadas })
+}
+
+/// Respostas de efeito gravadas para uma entrada.
+fn respostas(eventos: &[&Evento]) -> Result<VecDeque<crate::membrana::Resposta>> {
+    eventos
+        .iter()
+        .filter(|e| e.dono == HOST && e.chave == "efeito")
+        .map(|e| Ok(serde_json::from_slice::<Efetuado>(&e.valor)?.resposta))
+        .collect()
 }
 
 fn depende_do_relogio(eventos: &[&Evento]) -> bool {

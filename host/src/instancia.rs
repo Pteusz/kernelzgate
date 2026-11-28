@@ -7,6 +7,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 
 use crate::base::Base;
+use crate::membrana::{Efeitos, ARQUIVO_EXTERNO};
 use crate::motor::Motor;
 use crate::nucleo::{Entrada, Nucleo, Saida};
 use crate::unidade::{self, Unidade};
@@ -38,7 +39,7 @@ impl Instancia {
         let mut i = Instancia {
             nome,
             pasta: pasta.to_path_buf(),
-            nucleo: Nucleo::novo(motor, base)?,
+            nucleo: Nucleo::novo(motor, base, Efeitos::Reais(pasta.join(ARQUIVO_EXTERNO)))?,
             compiladas: HashMap::new(),
             ignoradas: BTreeMap::new(),
         };

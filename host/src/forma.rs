@@ -209,13 +209,36 @@ fn declarar(t: &Type) -> Result<Dt> {
     })
 }
 
+fn bytes() -> Dt {
+    Dt::Lista(Box::new(Dt::Simples("u8")))
+}
+
+fn funcao(nome: &str, params: Vec<(&str, Dt)>, resultado: Dt) -> Interface {
+    let params = params.into_iter().map(|(n, t)| (n.to_string(), t)).collect();
+    Interface::nova(vec![Df { nome: nome.into(), params, resultado: Some(resultado) }])
+}
+
+fn registro(campos: Vec<(&str, Dt)>) -> Dt {
+    Dt::Registro(campos.into_iter().map(|(n, t)| (n.to_string(), t)).collect())
+}
+
 /// Forma que o host exige no encaixe de entrada.
 pub fn tratar_entrada() -> Interface {
-    let bytes = || Dt::Lista(Box::new(Dt::Simples("u8")));
-    let entrada = Dt::Registro(vec![
-        ("emissor".into(), Dt::Simples("string")),
-        ("tipo".into(), Dt::Simples("string")),
-        ("carga".into(), bytes()),
+    let entrada = registro(vec![("emissor", Dt::Simples("string")), ("tipo", Dt::Simples("string")), ("carga", bytes())]);
+    funcao("tratar", vec![("e", entrada)], bytes())
+}
+
+/// Forma do encaixe do verificador.
+pub fn verificar() -> Interface {
+    let veredito = Dt::Variante(vec![
+        ("folga".into(), Some(Dt::Simples("f32"))),
+        ("quebra".into(), Some(Dt::Simples("string"))),
     ]);
-    Interface::nova(vec![Df { nome: "tratar".into(), params: vec![("e".into(), entrada)], resultado: Some(bytes()) }])
+    funcao("verificar", vec![("encaixe", Dt::Simples("string")), ("entrada", bytes()), ("saida", bytes())], veredito)
+}
+
+/// Forma do encaixe do confirmador.
+pub fn confirmar() -> Interface {
+    let pedido = registro(vec![("tipo", Dt::Simples("string")), ("reversivel", Dt::Simples("bool")), ("carga", bytes())]);
+    funcao("confirmar", vec![("p", pedido)], Dt::Simples("bool"))
 }

@@ -1,19 +1,26 @@
 //! Membrana: tudo o que uma unidade pede ao host passa por aqui.
 
+use std::collections::VecDeque;
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use wasmtime::component::{ComponentType, Linker, Lower};
+use anyhow::anyhow;
+use serde::{Deserialize, Serialize};
+use wasmtime::component::{ComponentType, Lift, Linker, Lower};
 use wasmtime::StoreContextMut;
 
-use crate::base::{Base, TAMANHO_CHAVE, TAMANHO_VALOR};
+use crate::base::{Base, HOST, TAMANHO_CHAVE, TAMANHO_VALOR};
 use crate::chamada::Mundo;
+use crate::juiz;
 use crate::motor::{erro, Estado};
 
 /// Interfaces que o próprio host oferece: não são encaixes entre unidades.
 pub const DO_HOST: [&str; 2] = ["kernelzgate:nucleo/base@0.1.0", "kernelzgate:nucleo/efeito@0.1.0"];
 
-/// As do host que `ligar` já define no linker.
-pub const DO_HOST_COM_FUNCOES: [&str; 1] = ["kernelzgate:nucleo/base@0.1.0"];
+/// Arquivo da instância onde `registrar-externo` escreve.
+pub const ARQUIVO_EXTERNO: &str = "externo.log";
 
 pub type Diario = Arc<Mutex<Base>>;
 
@@ -29,6 +36,103 @@ pub struct Contexto {
     pub origem: u64,
     /// Um encaixe desta chamada quebrou: a falha não é desta unidade.
     pub quebrou_dependencia: bool,
+    /// Dentro de um verificador ou confirmador: nenhum efeito.
+    pub juiz: bool,
+}
+
+/// Resposta de um efeito, como fica no log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComponentType, Lower)]
+#[component(variant)]
+#[serde(rename_all = "kebab-case")]
+pub enum Resposta {
+    #[component(name = "feito")]
+    Feito(Vec<u8>),
+    #[component(name = "recusado")]
+    Recusado,
+    #[component(name = "nao-ligado")]
+    NaoLigado,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Efetuado {
+    pub tipo: String,
+    pub resposta: Resposta,
+}
+
+/// Quem executa os efeitos: o mundo de fora, ou o que o log já respondeu.
+pub enum Efeitos {
+    /// Arquivo onde `registrar-externo` escreve.
+    Reais(PathBuf),
+    /// Replay: as respostas gravadas da entrada, em ordem. Nada sai do processo.
+    Gravados(Mutex<VecDeque<Resposta>>),
+}
+
+#[derive(ComponentType, Lift)]
+#[component(record)]
+struct Pedido {
+    tipo: String,
+    reversivel: bool,
+    carga: Vec<u8>,
+}
+
+/// O host classifica pelo tipo. `None` = não existe.
+fn reversivel(tipo: &str) -> Option<bool> {
+    match tipo {
+        "relogio" => Some(true),
+        "registrar-externo" => Some(false),
+        _ => None,
+    }
+}
+
+/// `Some` = negado. A unidade só consegue tornar a classe mais estrita.
+async fn negar(mundo: &Arc<Mundo>, p: &Pedido, origem: u64, de_juiz: bool) -> anyhow::Result<Option<Resposta>> {
+    let Some(classe) = reversivel(&p.tipo) else { return Ok(Some(Resposta::Recusado)) };
+    if de_juiz {
+        return Ok(Some(Resposta::Recusado));
+    }
+    if classe && p.reversivel {
+        return Ok(None);
+    }
+    Ok(match juiz::confirmar(mundo, &p.tipo, p.reversivel, &p.carga, origem).await? {
+        None => Some(Resposta::NaoLigado),
+        Some(false) => Some(Resposta::Recusado),
+        Some(true) => None,
+    })
+}
+
+fn executar(tipo: &str, carga: &[u8], externo: &PathBuf) -> anyhow::Result<Resposta> {
+    Ok(match tipo {
+        "relogio" => {
+            let ms = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
+            Resposta::Feito(ms.to_string().into_bytes())
+        }
+        "registrar-externo" => {
+            let mut a = std::fs::OpenOptions::new().create(true).append(true).open(externo)?;
+            a.write_all(&[carga, b"\n"].concat())?;
+            Resposta::Feito(Vec::new())
+        }
+        _ => Resposta::Recusado,
+    })
+}
+
+async fn pedir(mundo: Arc<Mundo>, p: Pedido, origem: u64, de_juiz: bool) -> anyhow::Result<Resposta> {
+    let negado = negar(&mundo, &p, origem, de_juiz).await?;
+    // Retira só aqui: pedidos aninhados são gravados antes de quem os causou.
+    let gravada = match &*mundo.efeitos {
+        Efeitos::Reais(_) => None,
+        Efeitos::Gravados(fila) => {
+            let proxima = fila.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
+            Some(proxima.ok_or_else(|| anyhow!("replay: efeito sem resposta gravada"))?)
+        }
+    };
+    let resposta = match (negado, gravada, &*mundo.efeitos) {
+        (Some(r), _, _) | (None, Some(r), _) => r,
+        (None, None, Efeitos::Reais(externo)) => executar(&p.tipo, &p.carga, externo)?,
+        (None, None, Efeitos::Gravados(_)) => Resposta::Recusado,
+    };
+    let feito = Efetuado { tipo: p.tipo, resposta: resposta.clone() };
+    abrir(&mundo.diario).inserir(HOST, "efeito", &serde_json::to_vec(&feito)?, origem)?;
+    Ok(resposta)
 }
 
 #[derive(ComponentType, Lower, Clone, Copy)]
@@ -71,5 +175,13 @@ pub fn ligar(linker: &mut Linker<Estado<Contexto>>) -> anyhow::Result<()> {
         Ok((v,))
     })
     .map_err(erro)?;
+    let mut efeito = linker.instance("kernelzgate:nucleo/efeito@0.1.0").map_err(erro)?;
+    efeito
+        .func_wrap_async("pedir", |loja: Loja, (p,): (Pedido,)| {
+            let c = &loja.data().contexto;
+            let (mundo, origem, de_juiz) = (c.mundo.clone(), c.origem, c.juiz);
+            Box::new(async move { Ok((pedir(mundo, p, origem, de_juiz).await.map_err(falha)?,)) })
+        })
+        .map_err(erro)?;
     Ok(())
 }

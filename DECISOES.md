@@ -79,3 +79,22 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   lenta atrasa as outras até o limite de tempo). `x-emissor` e `x-tipo` são
   opcionais (`anonimo`, `geral`). Corpo até 256 KiB. 200 ok, 502 quebra,
   503 não ligado, 404, 413.
+
+## Membrana (E5)
+
+- O host classifica o efeito pelo tipo; tipo desconhecido é recusado. A unidade
+  pode tornar um reversível irreversível (`reversivel=false`), nunca o inverso.
+- `relogio` responde milissegundos desde 1970 em texto. `registrar-externo`
+  acrescenta a carga e uma quebra de linha a `externo.log`; erro de disco
+  derruba a chamada.
+- Toda resposta de efeito vai para o log (`efeito`). No replay ela é devolvida
+  na mesma ordem e nada sai do processo; o confirmador roda de novo.
+- Verificador e confirmador têm orçamento próprio de combustível, não pedem
+  efeitos e as passagens dentro deles não são julgadas.
+- Confirmador que quebra vale "não". Verificador que quebra não reprova (folga
+  1,0) e leva a quebra no próprio posto.
+- O verificador recebe a carga e a saída na entrada; entre unidades, recebe os
+  parâmetros e o resultado em JSON.
+- Rejeição vira `quebra:verificador: <motivo>` (até 200 caracteres).
+- O verificador julga depois de a unidade rodar: um efeito já feito não é
+  desfeito. Quem barra efeito é o confirmador.

@@ -83,3 +83,18 @@ Testes, 4/4 passando (`host/tests/e4_laco.rs` com o binário de verdade, e
 - o contador sobrevive ao reinício e o replay é idêntico;
 - códigos 200, 404, 413, 502 e 503;
 - a conta da média móvel e o limiar, só no posto onde houve quebra.
+
+## E5 — Membrana (concluída)
+
+Efeitos passam pelo host: `relogio` (reversível) e `registrar-externo`
+(irreversível, só escreve em `externo.log` da instância). Verificador e
+confirmador são encaixes do host ocupados por unidades.
+
+Testes (`host/tests/e5_membrana.rs`), 6/6 passando:
+
+- sem confirmador, o irreversível responde `nao-ligado` e nada é escrito, mesmo
+  que a unidade o declare reversível;
+- com confirmador, o efeito acontece uma vez; o confirmador não pede efeitos;
+- o replay devolve as respostas gravadas e não repete a escrita externa;
+- o verificador dá folga ou quebra, na entrada e entre unidades; quem é
+  reprovado duas vezes perde o posto; verificador que trapa perde o dele.

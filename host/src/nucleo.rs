@@ -11,7 +11,8 @@ use crate::base::{Base, HOST};
 use crate::chamada::{chamar, Mundo};
 use crate::encaixe::{Cache, Resolucao};
 use crate::forma;
-use crate::membrana::{abrir, Diario};
+use crate::juiz::{self, bytes, Juizes, CONFIRMAR, VERIFICAR};
+use crate::membrana::{abrir, Diario, Efeitos};
 use crate::motor::{Limites, Motor};
 use crate::placar::{Placar, Posto};
 use crate::unidade::Unidade;
@@ -56,18 +57,20 @@ pub struct Nucleo {
     pub diario: Diario,
     pub unidades: BTreeMap<String, Arc<Unidade>>,
     pub limites: Limites,
+    pub efeitos: Arc<Efeitos>,
     cache: Cache,
     placar: Placar,
     rt: tokio::runtime::Runtime,
 }
 
 impl Nucleo {
-    pub fn novo(motor: Motor, base: Base) -> Result<Nucleo> {
+    pub fn novo(motor: Motor, base: Base, efeitos: Efeitos) -> Result<Nucleo> {
         Ok(Nucleo {
             motor,
             diario: Arc::new(Mutex::new(base)),
             unidades: BTreeMap::new(),
             limites: Limites::default(),
+            efeitos: Arc::new(efeitos),
             cache: Cache::default(),
             placar: Placar::default(),
             rt: tokio::runtime::Builder::new_current_thread().enable_time().build()?,
@@ -123,43 +126,48 @@ impl Nucleo {
             }
             return Ok((origem, Saida::NaoLigado(texto)));
         };
+        let mut juiz_em = |encaixe: &str, forma| resolucao.do_host(&(None, encaixe.into()), &forma);
+        let juizes = Juizes {
+            verificador: juiz_em(VERIFICAR, forma::verificar()),
+            confirmador: juiz_em(CONFIRMAR, forma::confirmar()),
+        };
         let ocupante = ligacao.unidade.hash.clone();
         let arg = Val::Record(vec![
             ("emissor".into(), Val::String(entrada.emissor.clone())),
             ("tipo".into(), Val::String(entrada.tipo.clone())),
-            ("carga".into(), bytes_para_val(&entrada.carga)),
+            ("carga".into(), bytes(&entrada.carga)),
         ]);
-        let mundo = Arc::new(Mundo { motor: self.motor.clone(), diario: self.diario.clone(), limites: self.limites });
-        let c = self.rt.block_on(chamar(
-            mundo,
-            ligacao,
-            interface,
-            "tratar".into(),
-            vec![arg],
-            1,
-            origem,
-            self.limites.combustivel,
-        ));
-        let resultado = c.resultado.and_then(|v| val_para_bytes(&v[0]).map_err(|e| e.to_string()));
-        let (rotulo, saida) = match resultado {
-            Ok(bytes) => ("ok".to_string(), Saida::Ok(bytes)),
-            Err(m) => (format!("quebra:{m}"), Saida::Quebra(m)),
+        let mundo = Arc::new(Mundo {
+            motor: self.motor.clone(),
+            diario: self.diario.clone(),
+            limites: self.limites,
+            juizes,
+            efeitos: self.efeitos.clone(),
+        });
+        let combustivel = self.limites.combustivel;
+        let (c, resultado) = self.rt.block_on(async {
+            let c = chamar(mundo.clone(), ligacao, interface, "tratar".into(), vec![arg], 1, origem, combustivel, false).await;
+            let resultado = match c.resultado.clone().and_then(|v| val_para_bytes(&v[0]).map_err(|e| e.to_string())) {
+                Ok(b) => juiz::verificar(&mundo, TRATAR_ENTRADA, &entrada.carga, &b, origem).await?.map(|f| (f, b)),
+                Err(m) => Err(m),
+            };
+            anyhow::Ok((c, resultado))
+        })?;
+        let (folga, rotulo, saida) = match resultado {
+            Ok((folga, b)) => (folga, "ok".to_string(), Saida::Ok(b)),
+            Err(m) => (0.0, format!("quebra:{m}"), Saida::Quebra(m)),
         };
         let carimbo = Carimbo {
             encaixe: TRATAR_ENTRADA.into(),
             consumidor: None,
             ocupante: Some(ocupante),
             combustivel_usado: c.combustivel_usado,
-            folga: 1.0,
+            folga,
             resultado: rotulo,
         };
         carimbar(&self.diario, &carimbo, origem)?;
         Ok((origem, saida))
     }
-}
-
-fn bytes_para_val(b: &[u8]) -> Val {
-    Val::List(b.iter().map(|b| Val::U8(*b)).collect())
 }
 
 fn val_para_bytes(v: &Val) -> Result<Vec<u8>> {

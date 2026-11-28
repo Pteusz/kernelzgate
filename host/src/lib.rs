@@ -4,6 +4,7 @@ pub mod chamada;
 pub mod encaixe;
 pub mod forma;
 pub mod instancia;
+pub mod juiz;
 pub mod membrana;
 pub mod motor;
 pub mod nucleo;

@@ -13,7 +13,8 @@ use wasmtime::AsContextMut;
 
 use crate::adaptador::{converter, PlanoFuncao};
 use crate::encaixe::Ligacao;
-use crate::membrana::{self, Contexto, Diario, DO_HOST_COM_FUNCOES};
+use crate::juiz::{self, Juizes};
+use crate::membrana::{self, Contexto, Diario, Efeitos, DO_HOST};
 use crate::motor::{self, erro, Estado, Limites, Motor};
 use crate::nucleo::{carimbar, Carimbo};
 
@@ -22,6 +23,8 @@ pub struct Mundo {
     pub motor: Motor,
     pub diario: Diario,
     pub limites: Limites,
+    pub juizes: Juizes,
+    pub efeitos: Arc<Efeitos>,
 }
 
 pub struct Chamada {
@@ -51,6 +54,7 @@ pub fn chamar(
     resultados: usize,
     origem: u64,
     combustivel: u64,
+    de_juiz: bool,
 ) -> Pin<Box<dyn Future<Output = Chamada> + Send>> {
     Box::pin(async move {
         let contexto = Contexto {
@@ -58,6 +62,7 @@ pub fn chamar(
             dono: ligacao.unidade.hash.clone(),
             origem,
             quebrou_dependencia: false,
+            juiz: de_juiz,
         };
         let limites = Limites { combustivel, ..mundo.limites };
         let mut loja = match motor::nova_store(&mundo.motor, limites, contexto) {
@@ -109,6 +114,7 @@ struct Pedinte {
     consumidor: String,
     origem: u64,
     combustivel: u64,
+    de_juiz: bool,
 }
 
 fn pedinte(mut loja: impl AsContextMut<Data = Estado<Contexto>>) -> wasmtime::Result<Pedinte> {
@@ -119,6 +125,7 @@ fn pedinte(mut loja: impl AsContextMut<Data = Estado<Contexto>>) -> wasmtime::Re
         consumidor: c.dono.clone(),
         origem: c.origem,
         combustivel: loja.get_fuel()?,
+        de_juiz: c.juiz,
     })
 }
 
@@ -148,24 +155,36 @@ async fn passar(alvo: &Alvo, p: &Pedinte, args: &[Val]) -> wasmtime::Result<(Opt
         resultados,
         p.origem,
         p.combustivel,
+        p.de_juiz,
     )
     .await;
-    let (saida, resultado) = match c.resultado {
+    let (mut folga, mut saida, mut resultado) = (1.0, None, "ok".to_string());
+    match c.resultado {
         Ok(v) => {
             let v = match &alvo.plano.resultado {
                 Some(plano) => vec![converter(plano, &v[0]).map_err(falha)?],
                 None => Vec::new(),
             };
-            (Some(v), "ok".to_string())
+            // O verificador vê o que quem pediu vê. Passagens de um juiz não são julgadas.
+            let veredito = if p.de_juiz {
+                Ok(1.0)
+            } else {
+                let (antes, depois) = (juiz::em_json(args), juiz::em_json(&v));
+                juiz::verificar(&p.mundo, &alvo.import, &antes, &depois, p.origem).await.map_err(falha)?
+            };
+            match veredito {
+                Ok(f) => (folga, saida) = (f, Some(v)),
+                Err(m) => (folga, resultado) = (0.0, format!("quebra:{m}")),
+            }
         }
-        Err(m) => (None, format!("quebra:{m}")),
-    };
+        Err(m) => resultado = format!("quebra:{m}"),
+    }
     let carimbo = Carimbo {
         encaixe: alvo.import.clone(),
         consumidor: Some(p.consumidor.clone()),
         ocupante: Some(alvo.ligacao.unidade.hash.clone()),
         combustivel_usado: c.combustivel_usado,
-        folga: 1.0,
+        folga,
         resultado,
     };
     carimbar(&p.mundo.diario, &carimbo, p.origem).map_err(falha)?;
@@ -189,7 +208,7 @@ fn ligar_encaixes(linker: &mut Linker<Estado<Contexto>>, ligacao: &Ligacao) -> a
     for (nome, externo) in ligacao.unidade.componente.component_type().imports(&engine) {
         let ComponentItem::ComponentInstance(i) = externo.ty else { continue };
         let tem_funcao = i.exports(&engine).any(|(_, e)| matches!(e.ty, ComponentItem::ComponentFunc(_)));
-        if !tem_funcao && !nome.starts_with("wasi:") && !DO_HOST_COM_FUNCOES.contains(&nome) {
+        if !tem_funcao && !nome.starts_with("wasi:") && !DO_HOST.contains(&nome) {
             linker.instance(nome).map_err(erro)?;
         }
     }
