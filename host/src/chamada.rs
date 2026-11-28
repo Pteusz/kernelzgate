@@ -57,6 +57,11 @@ pub fn chamar(
     de_juiz: bool,
 ) -> Pin<Box<dyn Future<Output = Chamada> + Send>> {
     Box::pin(async move {
+        let combustivel = if ligacao.ultimo_recurso {
+            combustivel.min(mundo.limites.combustivel / 2)
+        } else {
+            combustivel
+        };
         let contexto = Contexto {
             mundo: mundo.clone(),
             dono: ligacao.unidade.hash.clone(),

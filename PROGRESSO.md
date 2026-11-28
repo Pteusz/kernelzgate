@@ -148,3 +148,22 @@ Testes (`host/tests/e8_atribuicao.rs` 2/2 e um em `host/src/recorrencia.rs`):
 Os testes da E6 mudaram: o verificador que aprova tudo **não degrada mais**.
 
 Total: 45 testes passando.
+
+## E9 — A latente volta quando o contexto muda (concluída)
+
+Trocar o verificador zera o contador das latentes dos postos julgados. Sem outra
+candidata, a latente é tentada com meio combustível.
+
+Testes (`host/tests/e9_latente.rs`, 5/5):
+
+- troca do verificador: a latente volta com contador 0, um acerto vale 0,3, o
+  mesmo depois de reabrir, replay idêntico;
+- única candidata latente no posto do host, num encaixe entre unidades e no
+  posto do verificador: é tentada em vez de `nao-ligado`;
+- laço infinito latente: gasta no máximo 25 milhões de combustível, contra 50
+  milhões antes de degradar.
+
+Testes da E4, E5 e E7 mudaram onde esperavam `503`/`nao-ligado` para uma latente
+sozinha.
+
+Total: 50 testes passando.

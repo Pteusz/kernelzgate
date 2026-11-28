@@ -38,7 +38,8 @@ fn atualizar_uma_instancia_nao_depende_da_outra() {
     std::fs::remove_file(b.join(ARQUIVO_CONFIG)).unwrap();
     assert_eq!(host.entrada("b", "1").0, 502);
     assert_eq!(host.entrada("b", "2").0, 502);
-    assert_eq!(host.entrada("b", "3").0, 503);
+    // Latente e sozinha: continua sendo tentada.
+    assert_eq!(host.entrada("b", "3").0, 502);
     // A mesma unidade em `a` começa do zero.
     comum::remover(&a, "eco");
     comum::instalar(&a, "trapa");

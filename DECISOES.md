@@ -73,8 +73,8 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
 - Contadores não são gravados: saem dos carimbos do log.
 - Escolha: menor nível, maior folga, titular (último ocupante), contador, hash.
   Candidata nova de mesmo fecho não tira a titular antes de ela degradar.
-- Não há volta automática: a latente fica fora daquele posto. Uma versão nova
-  tem outro hash e começa do zero.
+- A volta de uma latente está na seção da E9. Uma versão nova tem outro hash e
+  começa do zero.
 - HTTP só em 127.0.0.1, porta 8620 por padrão, uma entrada por vez em cada
   instância (ver E7). `x-emissor` e `x-tipo` são
   opcionais (`anonimo`, `geral`). Corpo até 256 KiB. 200 ok, 502 quebra,
@@ -125,6 +125,29 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   o replay delimita o bloco de uma entrada pela posição no log, não pela origem.
 - `desconhecido:atribuicao` é gravado um por entrada, sem ocupante, no posto de
   entrada do host.
+
+## Latente que volta (E9)
+
+- O verificador "de antes" sai do último carimbo de julgamento no log; o "de
+  agora" é o que a resolução escolhe na hora. Quem nunca viu verificador só
+  considera mudança um que ainda não estava instalado.
+- Trocar vale também por tirar o verificador: o posto deixa de ser julgado.
+- O recomeço só se aplica a quem está latente. Contadores acima do limiar não
+  mudam com a troca.
+- O último recurso vale para qualquer posto, incluídos verificador e
+  confirmador. Um confirmador latente e sozinho volta a ser consultado, com meio
+  combustível; se quebrar, continua valendo "não".
+- "Uma passagem por vez": a cada resolução, uma latente por posto, a de maior
+  contador. Meio combustível = metade do padrão, ou menos se quem chamou já
+  tiver menos. As dependências dela gastam desse mesmo meio.
+- Memória e tempo do último recurso são os normais; o contrato só limita
+  combustível.
+- O motivo "(candidatas degradadas)" deixou de existir: degradada não deixa mais
+  encaixe sem ligação.
+- Limite conhecido: um verificador instalado **além** de outro que ficou latente
+  (ou onde não havia nenhum) dá à latente uma tentativa; se ela quebrar pelo
+  substrato antes de ele julgar algo, o contador segue de onde estava, em vez de
+  recomeçar em 0, e ela continua latente.
 
 ## Multisite e deploy (E7)
 

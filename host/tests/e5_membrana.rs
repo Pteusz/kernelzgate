@@ -102,7 +102,7 @@ fn com_confirmador_o_efeito_acontece_uma_vez() {
     assert_eq!(c.externo(), "pagar 10\njuiz\n");
     c.conferir_replay();
 
-    // Confirmador quebrado é um não; degradado, o encaixe fica vazio.
+    // Confirmador quebrado é um não; sem confirmador, o encaixe fica vazio.
     assert_eq!(c.ok("registrar-externo n trapa"), "recusado");
     assert_eq!(c.ok("registrar-externo n trapa"), "recusado");
     comum::remover(&c.pasta, "confirmador-sim");
@@ -135,7 +135,8 @@ fn reprovada_pelo_verificador_perde_o_posto() {
     let mut c = caso("reprovada", &["eco", "verificador-rigido"]);
     assert!(matches!(c.enviar("ruim"), Saida::Quebra(_)));
     assert!(matches!(c.enviar("ruim"), Saida::Quebra(_)));
-    assert!(matches!(c.enviar("bom"), Saida::NaoLigado(m) if m.contains("degradadas")));
+    // Latente e sem outra: é tentada, e acertando sai da faixa.
+    assert_eq!(c.ok("bom"), "bom");
     c.conferir_replay();
 }
 

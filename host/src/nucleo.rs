@@ -86,6 +86,12 @@ impl Nucleo {
     /// Contadores e titulares, em dia com a base.
     pub fn placar(&mut self) -> Result<&Placar> {
         self.placar.atualizar(&abrir(&self.diario))?;
+        // Quem julga agora decide se o julgamento antigo de uma latente ainda vale.
+        self.placar.julgando = None;
+        let verificador = Resolucao::nova(&self.unidades, &mut self.cache, &self.placar)
+            .do_host(&(None, VERIFICAR.into()), &forma::verificar())
+            .map(|(l, _)| l.unidade.hash.clone());
+        self.placar.julgando = Some(verificador);
         Ok(&self.placar)
     }
 
@@ -162,7 +168,7 @@ impl Nucleo {
                 resultado: "nao-ligado".into(),
             };
             carimbar(&self.diario, &carimbo, origem)?;
-            let mut texto = format!("tratar-entrada não ligado{}", resolucao.degradadas(&posto));
+            let mut texto = String::from("tratar-entrada não ligado");
             if !motivos.is_empty() {
                 texto = format!("{texto} ({})", motivos.join("; "));
             }

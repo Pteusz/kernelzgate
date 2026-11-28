@@ -37,6 +37,8 @@ pub struct Ligacao {
     pub unidade: Arc<Unidade>,
     /// Por nome do import.
     pub elos: BTreeMap<String, Elo>,
+    /// Latente neste posto, tentada porque não há outra: meio combustível.
+    pub ultimo_recurso: bool,
 }
 
 pub struct Elo {
@@ -56,12 +58,15 @@ struct Candidato<'a> {
     fecho: Arc<Fecho>,
     titular: bool,
     contador: f64,
+    latente: bool,
 }
 
+/// As latentes vão para o fim, entre si em ordem de contador.
 fn saliencia(a: &Candidato, b: &Candidato) -> Ordering {
-    a.fecho
-        .nivel
-        .cmp(&b.fecho.nivel)
+    a.latente
+        .cmp(&b.latente)
+        .then_with(|| if a.latente { b.contador.total_cmp(&a.contador) } else { Ordering::Equal })
+        .then(a.fecho.nivel.cmp(&b.fecho.nivel))
         .then(b.fecho.folga.total_cmp(&a.fecho.folga))
         .then(b.titular.cmp(&a.titular))
         .then(b.contador.total_cmp(&a.contador))
@@ -105,7 +110,7 @@ impl<'a> Resolucao<'a> {
         let posto: Posto = (Some(pede.hash.clone()), import.to_string());
         let mut v = Vec::new();
         for u in unidades.values() {
-            if u.hash == pede.hash || !self.rodam.contains(&u.hash) || self.placar.latente(&posto, &u.hash) {
+            if u.hash == pede.hash || !self.rodam.contains(&u.hash) {
                 continue;
             }
             for (nome, export) in &u.exporta {
@@ -128,7 +133,8 @@ impl<'a> Resolucao<'a> {
     fn candidato(&self, posto: &Posto, u: &'a Arc<Unidade>, interface: &'a str, fecho: Arc<Fecho>) -> Candidato<'a> {
         let titular = self.placar.titular(posto, &u.hash);
         let contador = self.placar.contador(posto, &u.hash);
-        Candidato { unidade: u, interface, fecho, titular, contador }
+        let latente = self.placar.latente(posto, &u.hash);
+        Candidato { unidade: u, interface, fecho, titular, contador, latente }
     }
 
     /// Por que a unidade não roda. `None` = roda.
@@ -137,20 +143,7 @@ impl<'a> Resolucao<'a> {
             return Some(p.clone());
         }
         let vazio = u.importa.keys().find(|i| self.candidatos(u, i).is_empty());
-        vazio.map(|i| {
-            let posto: Posto = (Some(u.hash.clone()), i.clone());
-            let degradadas = self.degradadas(&posto);
-            format!("encaixe {i} não ligado{degradadas}")
-        })
-    }
-
-    /// Complemento do motivo quando o posto já teve ocupante que degradou.
-    pub fn degradadas(&self, posto: &Posto) -> &'static str {
-        if self.unidades.keys().any(|h| self.placar.latente(posto, h)) {
-            " (candidatas degradadas)"
-        } else {
-            ""
-        }
+        vazio.map(|i| format!("encaixe {i} não ligado"))
     }
 
     /// Unidades que não rodam, com o motivo visível.
@@ -167,7 +160,7 @@ impl<'a> Resolucao<'a> {
     }
 
     /// Liga uma unidade que roda, sem repetir ninguém no caminho.
-    fn ligar(&mut self, u: &Arc<Unidade>, caminho: &mut Vec<String>) -> Option<Arc<Ligacao>> {
+    fn ligar(&mut self, u: &Arc<Unidade>, ultimo_recurso: bool, caminho: &mut Vec<String>) -> Option<Arc<Ligacao>> {
         caminho.push(u.hash.clone());
         let mut elos = BTreeMap::new();
         let mut completo = true;
@@ -177,7 +170,7 @@ impl<'a> Resolucao<'a> {
                 if caminho.contains(&c.unidade.hash) {
                     continue;
                 }
-                if let Some(alvo) = self.ligar(c.unidade, caminho) {
+                if let Some(alvo) = self.ligar(c.unidade, c.latente, caminho) {
                     elo = Some(Elo { alvo, interface: c.interface.to_string(), fecho: c.fecho });
                     break;
                 }
@@ -193,7 +186,7 @@ impl<'a> Resolucao<'a> {
             }
         }
         caminho.pop();
-        completo.then(|| Arc::new(Ligacao { unidade: u.clone(), elos }))
+        completo.then(|| Arc::new(Ligacao { unidade: u.clone(), elos, ultimo_recurso }))
     }
 
     /// Ocupante de um encaixe do próprio host: exige tipos idênticos.
@@ -201,7 +194,7 @@ impl<'a> Resolucao<'a> {
         let unidades = self.unidades;
         let mut v = Vec::new();
         for u in unidades.values() {
-            if !self.rodam.contains(&u.hash) || self.placar.latente(posto, &u.hash) {
+            if !self.rodam.contains(&u.hash) {
                 continue;
             }
             for (nome, export) in &u.exporta {
@@ -212,6 +205,6 @@ impl<'a> Resolucao<'a> {
             }
         }
         v.sort_by(saliencia);
-        v.into_iter().find_map(|c| Some((self.ligar(c.unidade, &mut Vec::new())?, c.interface.to_string())))
+        v.into_iter().find_map(|c| Some((self.ligar(c.unidade, c.latente, &mut Vec::new())?, c.interface.to_string())))
     }
 }

@@ -64,8 +64,9 @@ fn estado(pasta: &std::path::Path) -> Result<()> {
     let placar = i.nucleo.placar()?;
     for ((consumidor, encaixe), ocupacao) in &placar.postos {
         println!("encaixe {encaixe} de {}", consumidor.as_deref().map_or("host", curto));
-        for (hash, contador) in &ocupacao.contadores {
+        for hash in ocupacao.contadores.keys() {
             let posto = (consumidor.clone(), encaixe.clone());
+            let contador = placar.contador(&posto, hash);
             let marca = match (placar.latente(&posto, hash), placar.titular(&posto, hash)) {
                 (true, _) => " (latente)",
                 (false, true) => " (titular)",

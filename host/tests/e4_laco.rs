@@ -48,11 +48,9 @@ fn quem_trapa_e_substituido_sem_reiniciar_o_host() {
     drop(host);
     let host = Host::subir(&[&pasta]);
     assert_eq!(host.entrada("i", "5"), (200, "5".to_string()));
-    // Sem a outra, a degradada não volta; o motivo fica visível.
+    // Sem a outra, a degradada é o último recurso.
     comum::remover(&pasta, "eco");
-    let (status, motivo) = host.entrada("i", "6");
-    assert_eq!(status, 503);
-    assert!(motivo.contains("degradadas"), "{motivo}");
+    assert_eq!(host.entrada("i", "6"), (502, "quebra:trap".to_string()));
     drop(host);
     replay(Motor::novo().unwrap(), &pasta, u64::MAX).unwrap();
 }

@@ -137,7 +137,9 @@ Na instalação, e sempre que uma unidade entra ou sai:
 1. Para cada encaixe (import) de cada unidade, os candidatos são as
    exportações das outras unidades da instância.
 2. Ordenar os candidatos por **saliência**: menor nível de correspondência que
-   fecha e, dentro do mesmo nível, maior folga, depois maior contador.
+   fecha e, dentro do mesmo nível, maior folga, depois a titular (último
+   ocupante), depois maior contador. As latentes naquele posto vão para o fim,
+   entre si em ordem de contador (seção 5.1).
 3. O mais saliente **é tentado**. Fecha se a similaridade é ≥ 0,8 **e** todo
    campo exigido pelo encaixe tem origem no mapeamento.
 4. Se fecha no nível 0 com tipos idênticos, liga direto. Se fecha acima do
@@ -171,6 +173,14 @@ Entrada de fora no V1: **HTTP** (uma rota genérica `POST /entrada/<instancia>`)
 - Abaixo do limiar (−0,5), a unidade **degrada** naquele encaixe: sai do posto
   e fica **latente**, ainda disponível para outros encaixes. A regra da seção 4
   roda de novo **sem reiniciar o host**, e o raio sobe.
+- Uma latente volta a ser candidata no posto em dois casos, ambos derivados do
+  log (nada novo é gravado):
+  - **contexto mudou:** o ocupante de `verificar` que julga o posto mudou de
+    hash. O contador dela ali recomeça em 0. Os postos dos próprios juízes não
+    têm quem os julgue e ficam de fora;
+  - **último recurso:** se sem ela o encaixe ficaria não ligado, é tentada com
+    **metade do combustível** da chamada padrão. Se acerta, o contador sobe
+    pela média móvel; só volta a titular quando sai da faixa latente.
 
 ### 5.2 Verificador e confirmador são encaixes
 
@@ -221,6 +231,7 @@ tabela de critérios da premissa.
 | E6 Fim genérico | recorrência em dois níveis | a queda de recorrência não é percebida, ou não sobrevive ao reinício |
 | E7 Multisite e deploy | duas instâncias no mesmo binário, script de release | atualizar uma instância depende da outra; o deploy em VPS limpa passa de 5 min de máquina |
 | E8 Atribuição pela folga | desconto só na menor folga | desconta de mais de uma unidade numa cadeia 0,9 / 0,3 / 0,9; alguém perde contador sem verificador; `desconhecido:atribuicao` não aparece |
+| E9 Latente volta | recomeço por troca de verificador e último recurso | trocar o verificador não devolve a latente; a única candidata, latente, vira `nao-ligado`; o último recurso usa mais que meio combustível |
 
 Unidades de teste: escritas em Rust (`cargo component`), mínimas e dentro de
 `testes/unidades/`. Exemplos: `eco`, `soma`, `trapa`, `laco-infinito`,
