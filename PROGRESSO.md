@@ -15,3 +15,18 @@ Testes (`host/tests/e0_esqueleto.rs`), 6/6 passando:
   `async` e roda (`assincrona`).
 
 Versões: Rust 1.100.1, Wasmtime 51.0.0, wit-bindgen 0.63.
+
+## E1 — Base e replay (concluída)
+
+Log só-insert em SQLite, dono por chave, membrana `base` e replay.
+
+Testes (`host/tests/e1_base.rs`), 4/4 passando:
+
+- `UPDATE` e `DELETE` na tabela de eventos são recusados;
+- a unidade B não lê nem grava na chave de A (chave com `/` é recusada);
+- o replay reconstrói eventos idênticos, inclusive após trocar a unidade, e
+  acusa divergência numa base adulterada;
+- quebra e não-ligado são carimbados.
+
+Nesta etapa o ocupante de `tratar-entrada` ainda é o primeiro por hash; a
+resolução por saliência chega na E3.

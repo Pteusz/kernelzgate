@@ -1,0 +1,89 @@
+//! Instância = pasta com `unidades/` + base própria.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+
+use crate::base::Base;
+use crate::motor::Motor;
+use crate::nucleo::{Entrada, Nucleo, Saida};
+use crate::unidade::{self, Unidade};
+
+pub const ARQUIVO_BASE: &str = "base.sqlite";
+/// Cópia de cada unidade já usada, por hash: o replay não depende de `unidades/`.
+pub const PASTA_OBJETOS: &str = "objetos";
+
+pub struct Instancia {
+    pub nome: String,
+    pub pasta: PathBuf,
+    pub nucleo: Nucleo,
+    compiladas: HashMap<String, Arc<Unidade>>,
+    /// Arquivos em `unidades/` que não puderam ser carregados, com o motivo.
+    pub ignoradas: BTreeMap<String, String>,
+}
+
+pub fn nome_de(pasta: &Path) -> Result<String> {
+    let p = pasta.canonicalize().with_context(|| format!("instância {}", pasta.display()))?;
+    Ok(p.file_name().context("pasta sem nome")?.to_string_lossy().into_owned())
+}
+
+impl Instancia {
+    pub fn abrir(motor: Motor, pasta: &Path) -> Result<Instancia> {
+        let nome = nome_de(pasta)?;
+        std::fs::create_dir_all(pasta.join("unidades"))?;
+        std::fs::create_dir_all(pasta.join(PASTA_OBJETOS))?;
+        let base = Base::abrir(&pasta.join(ARQUIVO_BASE), &nome)?;
+        let mut i = Instancia {
+            nome,
+            pasta: pasta.to_path_buf(),
+            nucleo: Nucleo::novo(motor, base)?,
+            compiladas: HashMap::new(),
+            ignoradas: BTreeMap::new(),
+        };
+        i.recarregar()?;
+        Ok(i)
+    }
+
+    /// Relê `unidades/`. Unidades entram e saem sem reiniciar o host.
+    pub fn recarregar(&mut self) -> Result<()> {
+        let mut atuais = BTreeMap::new();
+        self.ignoradas.clear();
+        let mut arquivos = std::fs::read_dir(self.pasta.join("unidades"))?
+            .map(|e| e.map(|e| e.path()))
+            .collect::<std::io::Result<Vec<PathBuf>>>()?;
+        arquivos.sort();
+        for arquivo in arquivos.iter().filter(|a| a.extension().is_some_and(|e| e == "wasm")) {
+            let bytes = std::fs::read(arquivo)?;
+            let hash = unidade::hash(&bytes);
+            let unidade = match self.compiladas.get(&hash) {
+                Some(u) => u.clone(),
+                None => match Unidade::carregar(&self.nucleo.motor, &bytes) {
+                    Ok(u) => {
+                        let objeto = self.pasta.join(PASTA_OBJETOS).join(format!("{hash}.wasm"));
+                        if !objeto.exists() {
+                            std::fs::write(objeto, &bytes)?;
+                        }
+                        let u = Arc::new(u);
+                        self.compiladas.insert(hash.clone(), u.clone());
+                        u
+                    }
+                    Err(e) => {
+                        let nome = arquivo.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                        self.ignoradas.insert(nome, e.to_string());
+                        continue;
+                    }
+                },
+            };
+            atuais.insert(hash, unidade);
+        }
+        self.nucleo.unidades = atuais;
+        Ok(())
+    }
+
+    pub fn entrada(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
+        self.recarregar()?;
+        self.nucleo.processar(entrada)
+    }
+}

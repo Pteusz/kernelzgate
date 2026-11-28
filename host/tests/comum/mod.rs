@@ -40,3 +40,21 @@ impl Drop for Temp {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+
+/// Cria `<raiz>/<nome>/unidades/` com as unidades dadas e devolve a pasta.
+pub fn instancia(raiz: &Temp, nome: &str, unidades: &[&str]) -> PathBuf {
+    let p = raiz.0.join(nome);
+    std::fs::create_dir_all(p.join("unidades")).unwrap();
+    for u in unidades {
+        instalar(&p, u);
+    }
+    p
+}
+
+pub fn instalar(pasta: &std::path::Path, unidade: &str) {
+    std::fs::copy(wasm(unidade), pasta.join("unidades").join(format!("{unidade}.wasm"))).unwrap();
+}
+
+pub fn remover(pasta: &std::path::Path, unidade: &str) {
+    std::fs::remove_file(pasta.join("unidades").join(format!("{unidade}.wasm"))).unwrap();
+}
