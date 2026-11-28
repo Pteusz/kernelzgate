@@ -1,17 +1,22 @@
-//! O laço: entrada → chamada → carimbo. Usado pela instância e pelo replay.
+//! O laço: entrada → resolução → chamada → carimbo. Usado pela instância e pelo replay.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use wasmtime::component::Val;
 
 use crate::base::{Base, HOST};
-use crate::membrana::{self, abrir, Contexto, Diario};
-use crate::motor::{self, Limites, Motor};
-use crate::unidade::{Unidade, TRATAR_ENTRADA};
+use crate::chamada::{chamar, Mundo};
+use crate::encaixe::{Cache, Resolucao};
+use crate::forma;
+use crate::membrana::{abrir, Diario};
+use crate::motor::{Limites, Motor};
+use crate::unidade::Unidade;
+
+/// Encaixe do host onde chega o que vem de fora.
+pub const TRATAR_ENTRADA: &str = "kernelzgate:nucleo/tratar-entrada@0.1.0";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entrada {
@@ -24,11 +29,18 @@ pub struct Entrada {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Carimbo {
     pub encaixe: String,
+    /// Quem pediu; `None` = o próprio host.
+    pub consumidor: Option<String>,
     pub ocupante: Option<String>,
     pub combustivel_usado: u64,
     pub folga: f32,
     /// `ok`, `quebra:<motivo>` ou `nao-ligado`.
     pub resultado: String,
+}
+
+pub fn carimbar(diario: &Diario, carimbo: &Carimbo, origem: u64) -> Result<()> {
+    abrir(diario).inserir(HOST, "carimbo", &serde_json::to_vec(carimbo)?, origem)?;
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +55,7 @@ pub struct Nucleo {
     pub diario: Diario,
     pub unidades: BTreeMap<String, Arc<Unidade>>,
     pub limites: Limites,
+    cache: Cache,
     rt: tokio::runtime::Runtime,
 }
 
@@ -53,12 +66,14 @@ impl Nucleo {
             diario: Arc::new(Mutex::new(base)),
             unidades: BTreeMap::new(),
             limites: Limites::default(),
+            cache: Cache::default(),
             rt: tokio::runtime::Builder::new_current_thread().enable_time().build()?,
         })
     }
 
-    fn registrar(&self, chave: &str, valor: &impl Serialize, origem: u64) -> Result<u64> {
-        Ok(abrir(&self.diario).inserir(HOST, chave, &serde_json::to_vec(valor)?, origem)?.seq)
+    /// Unidades que não rodam, com o motivo.
+    pub fn nao_rodam(&mut self) -> BTreeMap<String, String> {
+        Resolucao::nova(&self.unidades, &mut self.cache).motivos()
     }
 
     /// Grava o conjunto de unidades quando muda: é o que o replay precisa saber.
@@ -71,99 +86,63 @@ impl Nucleo {
         Ok(())
     }
 
-    pub fn processar(&self, entrada: &Entrada) -> Result<(u64, Saida)> {
+    pub fn processar(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
         self.registrar_unidades()?;
-        let origem = self.registrar("entrada", entrada, 0)?;
-        let ocupante = self.unidades.values().find(|u| u.exporta.iter().any(|e| e == TRATAR_ENTRADA));
-        let Some(unidade) = ocupante else {
+        let origem = abrir(&self.diario).inserir(HOST, "entrada", &serde_json::to_vec(entrada)?, 0)?.seq;
+        let mut resolucao = Resolucao::nova(&self.unidades, &mut self.cache);
+        let Some((ligacao, interface)) = resolucao.do_host(&forma::tratar_entrada()) else {
+            let motivos: Vec<String> = resolucao
+                .motivos()
+                .iter()
+                .map(|(hash, m)| format!("{}: {m}", &hash[..8]))
+                .collect();
             let carimbo = Carimbo {
                 encaixe: TRATAR_ENTRADA.into(),
+                consumidor: None,
                 ocupante: None,
                 combustivel_usado: 0,
                 folga: 0.0,
                 resultado: "nao-ligado".into(),
             };
-            self.registrar("carimbo", &carimbo, origem)?;
-            return Ok((origem, Saida::NaoLigado("nenhuma unidade exporta tratar-entrada".into())));
+            carimbar(&self.diario, &carimbo, origem)?;
+            let mut texto = "tratar-entrada não ligado".to_string();
+            if !motivos.is_empty() {
+                texto = format!("{texto} ({})", motivos.join("; "));
+            }
+            return Ok((origem, Saida::NaoLigado(texto)));
         };
-        let (resultado, combustivel_usado) = self.rt.block_on(self.tratar(unidade, entrada, origem));
+        let ocupante = ligacao.unidade.hash.clone();
+        let arg = Val::Record(vec![
+            ("emissor".into(), Val::String(entrada.emissor.clone())),
+            ("tipo".into(), Val::String(entrada.tipo.clone())),
+            ("carga".into(), bytes_para_val(&entrada.carga)),
+        ]);
+        let mundo = Arc::new(Mundo { motor: self.motor.clone(), diario: self.diario.clone(), limites: self.limites });
+        let c = self.rt.block_on(chamar(
+            mundo,
+            ligacao,
+            interface,
+            "tratar".into(),
+            vec![arg],
+            1,
+            origem,
+            self.limites.combustivel,
+        ));
+        let resultado = c.resultado.and_then(|v| val_para_bytes(&v[0]).map_err(|e| e.to_string()));
         let (rotulo, saida) = match resultado {
             Ok(bytes) => ("ok".to_string(), Saida::Ok(bytes)),
             Err(m) => (format!("quebra:{m}"), Saida::Quebra(m)),
         };
         let carimbo = Carimbo {
             encaixe: TRATAR_ENTRADA.into(),
-            ocupante: Some(unidade.hash.clone()),
-            combustivel_usado,
+            consumidor: None,
+            ocupante: Some(ocupante),
+            combustivel_usado: c.combustivel_usado,
             folga: 1.0,
             resultado: rotulo,
         };
-        self.registrar("carimbo", &carimbo, origem)?;
+        carimbar(&self.diario, &carimbo, origem)?;
         Ok((origem, saida))
-    }
-
-    async fn tratar(&self, unidade: &Unidade, entrada: &Entrada, origem: u64) -> (Result<Vec<u8>, String>, u64) {
-        let arg = Val::Record(vec![
-            ("emissor".into(), Val::String(entrada.emissor.clone())),
-            ("tipo".into(), Val::String(entrada.tipo.clone())),
-            ("carga".into(), bytes_para_val(&entrada.carga)),
-        ]);
-        let (r, usado) = self.chamar(unidade, TRATAR_ENTRADA, "tratar", &[arg], 1, origem).await;
-        (r.and_then(|v| val_para_bytes(&v[0]).map_err(|e| e.to_string())), usado)
-    }
-
-    /// Chama `interface.funcao` numa instância nova da unidade.
-    /// Devolve o resultado (ou o motivo da quebra) e o combustível usado.
-    async fn chamar(
-        &self,
-        unidade: &Unidade,
-        interface: &str,
-        funcao: &str,
-        args: &[Val],
-        resultados: usize,
-        origem: u64,
-    ) -> (Result<Vec<Val>, String>, u64) {
-        let contexto = Contexto { diario: self.diario.clone(), dono: unidade.hash.clone(), origem };
-        let mut loja = match motor::nova_store(&self.motor, self.limites, contexto) {
-            Ok(l) => l,
-            Err(e) => return (Err(format!("montagem: {e}")), 0),
-        };
-        // O epoch corta código em execução; o prazo corta esperas no host.
-        let prazo = Duration::from_millis(self.limites.epocas.saturating_mul(20).min(600_000));
-        let chamada = async {
-            let mut linker = motor::novo_linker(&self.motor).map_err(Falha::Montagem)?;
-            membrana::ligar(&mut linker).map_err(Falha::Montagem)?;
-            let inst = linker.instantiate_async(&mut loja, &unidade.componente).await?;
-            let iface = inst
-                .get_export_index(&mut loja, None, interface)
-                .ok_or_else(|| Falha::Montagem(anyhow!("sem a interface {interface}")))?;
-            let f = inst
-                .get_export_index(&mut loja, Some(&iface), funcao)
-                .and_then(|i| inst.get_func(&mut loja, i))
-                .ok_or_else(|| Falha::Montagem(anyhow!("sem a função {funcao}")))?;
-            let mut saida = vec![Val::Bool(false); resultados];
-            f.call_async(&mut loja, args, &mut saida).await?;
-            Ok::<_, Falha>(saida)
-        };
-        let r = match tokio::time::timeout(prazo, chamada).await {
-            Ok(Ok(v)) => Ok(v),
-            Ok(Err(Falha::Wasm(e))) => Err(motor::motivo(&e).to_string()),
-            Ok(Err(Falha::Montagem(e))) => Err(format!("montagem: {e}")),
-            Err(_) => Err("tempo".to_string()),
-        };
-        let usado = self.limites.combustivel.saturating_sub(loja.get_fuel().unwrap_or(0));
-        (r, usado)
-    }
-}
-
-enum Falha {
-    Montagem(anyhow::Error),
-    Wasm(wasmtime::Error),
-}
-
-impl From<wasmtime::Error> for Falha {
-    fn from(e: wasmtime::Error) -> Self {
-        Falha::Wasm(e)
     }
 }
 

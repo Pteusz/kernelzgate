@@ -5,7 +5,7 @@ use std::path::Path;
 use kernelzgate::base::{Base, HOST};
 use kernelzgate::instancia::{Instancia, ARQUIVO_BASE};
 use kernelzgate::motor::Motor;
-use kernelzgate::nucleo::{Carimbo, Entrada, Saida};
+use kernelzgate::nucleo::{self, Carimbo, Entrada, Saida};
 use kernelzgate::replay::replay;
 use kernelzgate::unidade;
 
@@ -85,7 +85,7 @@ fn replay_reconstroi_o_estado_identico() {
     let carimbo: Carimbo = serde_json::from_slice(&base.ler(HOST, "carimbo").unwrap().unwrap()).unwrap();
     assert_eq!(carimbo.resultado, "ok");
     assert!(carimbo.combustivel_usado > 0);
-    assert_eq!(carimbo.encaixe, unidade::TRATAR_ENTRADA);
+    assert_eq!(carimbo.encaixe, nucleo::TRATAR_ENTRADA);
 
     // Adultera a base descartável: o replay tem que perceber.
     let db = rusqlite::Connection::open(pasta.join(ARQUIVO_BASE)).unwrap();

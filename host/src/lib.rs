@@ -1,4 +1,8 @@
+pub mod adaptador;
 pub mod base;
+pub mod chamada;
+pub mod encaixe;
+pub mod forma;
 pub mod instancia;
 pub mod membrana;
 pub mod motor;

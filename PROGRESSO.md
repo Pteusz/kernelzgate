@@ -46,3 +46,24 @@ Testes (`host/tests/e2_primitivo.rs`), 9/9 passando:
 - incremental igual ao recálculo completo.
 
 Requer `python3` na máquina que roda os testes.
+
+## E3 — Encaixe por slot e adaptador (concluída)
+
+O host lê o WIT de cada componente como grafo, resolve cada import entre os
+exports das outras unidades por saliência e gera o adaptador. Cada passagem por
+um encaixe é carimbada.
+
+Testes, 7/7 passando (`host/tests/e3_encaixe.rs` e `host/src/adaptador.rs`):
+
+- com componentes reais, nível e folga do host iguais aos que o oráculo calcula
+  para os mesmos grafos: idêntica no nível 0 (folga 1), com um elemento a mais
+  no nível 0 (folga 0,677), renomeada e com outros inteiros no nível 2;
+- as três são escolhidas nessa ordem, conforme são removidas, e o adaptador
+  entrega os valores certos; sem nenhuma, o motivo fica visível;
+- a quebra do ocupante não é atribuída a quem chamou;
+- o código do host não menciona nenhuma unidade de teste;
+- o adaptador reordena, renomeia e descarta; não estreita números nem aceita
+  caso sem destino.
+
+Com os mesmos componentes, exigindo similaridade 1,0, o oráculo não fecha a de
+elemento a mais.

@@ -39,3 +39,26 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   acima; o host devolve similaridade 1,0 quando não há nada a comparar.
 - Custo incremental: vale o critério da rodada 6 (proporcional às identidades
   que mudaram). No grafo aleatório de 50 mil nós, até 8 recalculados por troca.
+
+## Encaixe (E3)
+
+- Encaixe = instância importada com funções. `wasi:*`, `base` e `efeito` são do
+  host. Import de função solta torna a unidade não executável, com motivo.
+- No grafo, o nome da interface não entra: o encaixe é só pela estrutura (nomes
+  de funções, parâmetros, campos e casos são valores, abstraídos nos níveis 1+).
+- Fecha no primeiro nível com similaridade ≥ 0,8 em que o adaptador se monta.
+  Tipos declarados idênticos ligam direto, no nível 0.
+- O adaptador é um plano executado pelo host sobre os valores, sem gerar wasm:
+  renomeia, reordena, descarta o excedente e alarga números sem perda. `ok`
+  continua `ok`; todo caso que a origem produz precisa de destino.
+- Empate de nível e folga: menor hash.
+- Encaixes do próprio host (`tratar-entrada`) exigem tipos idênticos (mesmos
+  nomes e ordem; o nome da interface não importa). O host não adapta para si.
+- Unidade só roda se todo encaixe tiver ocupante que também roda; dependência
+  circular não roda. Uma unidade não ocupa o próprio encaixe.
+- Função `async` em encaixe não é suportada no V1: a entrada é síncrona e uma
+  tarefa síncrona não pode esperar. WASI 0.3 dentro da unidade não é afetado.
+- Cada passagem usa instância nova do ocupante, com o combustível que resta a
+  quem chamou. Se o ocupante quebra, quem chamou é carimbado
+  `quebra:dependencia`.
+- A folga do carimbo é a do verificador (1,0 sem verificador), não a do encaixe.
