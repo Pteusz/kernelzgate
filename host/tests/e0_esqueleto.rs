@@ -10,7 +10,7 @@ fn chamar(nome: &str, carga: &[u8], limites: Limites) -> Result<Vec<u8>, &'stati
     rt.block_on(async {
         let mut store = nova_store(&motor, limites, ()).unwrap();
         let linker = novo_linker::<()>(&motor).unwrap();
-        let inst = linker.instantiate_async(&mut store, &componente).await.unwrap();
+        let inst = linker.instantiate_async(&mut store, &componente).await.map_err(|e| motivo(&e))?;
         let iface = inst
             .get_export_index(&mut store, None, "kernelzgate:nucleo/tratar-entrada@0.1.0")
             .unwrap();

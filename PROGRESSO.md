@@ -30,3 +30,19 @@ Testes (`host/tests/e1_base.rs`), 4/4 passando:
 
 Nesta etapa o ocupante de `tratar-entrada` ainda é o primeiro por hash; a
 resolução por saliência chega na E3.
+
+## E2 — Primitivo (concluída)
+
+Correspondência estrutural em níveis, portada de `oraculo/rodada6.py`.
+
+Testes (`host/tests/e2_primitivo.rs`), 9/9 passando:
+
+- mapeamentos, similaridade, nível e folga iguais aos do oráculo em cada par
+  (casos C1 a C9, mais 60 grafos extras), rodando o oráculo na hora do teste;
+- identidade (C1, C1b), C3a e C3b conforme `esperado4.json`;
+- 5.000 nós: correspondência em 27 ms e identidade em 12 ms (limite 500 ms);
+- cadeia de 100 mil nós: identidade em 0,37 s e correspondência em 0,83 s
+  (limite 2 s);
+- incremental igual ao recálculo completo.
+
+Requer `python3` na máquina que roda os testes.
