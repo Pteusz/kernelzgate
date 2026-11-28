@@ -1,0 +1,15 @@
+[package]
+name = "kernelzgate"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tiny_http = "0.12"
+tokio = { version = "1", features = ["rt", "time"] }
+wasmtime = { version = "51", features = ["component-model-async"] }
+wasmtime-wasi = { version = "51", features = ["p3"] }

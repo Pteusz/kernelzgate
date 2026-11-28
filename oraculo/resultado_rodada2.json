@@ -1,0 +1,65 @@
+[
+  {
+    "candidato": "WL + hash-consing",
+    "C1b_regulares": false,
+    "C2": true,
+    "C4_nao_fecha": true,
+    "C6": true,
+    "C7": true,
+    "C8_folgas_nivel0": [
+      1.0,
+      0.722,
+      0.444,
+      0.444,
+      0.167
+    ],
+    "C8": false,
+    "C9": true,
+    "custo_n12_ms": 0.2,
+    "custo_n5000_ms": 133,
+    "custo_ok": true,
+    "n5000_fecha": true
+  },
+  {
+    "candidato": "Anti-unificacao (busca exaustiva)",
+    "C1b_regulares": true,
+    "C2": true,
+    "C4_nao_fecha": false,
+    "C6": true,
+    "C7": true,
+    "C8_folgas_nivel0": [
+      1.0,
+      0.722,
+      0.444,
+      0.444,
+      0.167
+    ],
+    "C8": false,
+    "C9": true,
+    "custo_n12_ms": null,
+    "custo_n5000_ms": null,
+    "custo_ok": false,
+    "n5000_fecha": false
+  },
+  {
+    "candidato": "Heap/torsor em vetores simbolicos",
+    "C1b_regulares": false,
+    "C2": true,
+    "C4_nao_fecha": true,
+    "C6": true,
+    "C7": true,
+    "C8_folgas_nivel0": [
+      1.0,
+      0.722,
+      0,
+      0,
+      0
+    ],
+    "C8": true,
+    "C9": true,
+    "custo_n12_ms": 3.7,
+    "custo_n5000_ms": 4780,
+    "custo_ok": true,
+    "n5000_fecha": true
+  }
+]

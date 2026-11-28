@@ -1,0 +1,30 @@
+package kernelzgate:nucleo@0.1.0;
+
+interface base {
+  /// Grava uma nova versão da chave no namespace da própria unidade. Nunca sobrescreve.
+  gravar: func(chave: string, valor: list<u8>) -> result<u64, erro-base>;
+  /// Lê a versão mais recente de uma chave própria.
+  ler: func(chave: string) -> option<list<u8>>;
+  enum erro-base { fora-do-namespace, tamanho-excedido }
+}
+
+interface efeito {
+  record pedido { tipo: string, reversivel: bool, carga: list<u8> }
+  variant resposta { feito(list<u8>), recusado, nao-ligado }
+  pedir: func(p: pedido) -> resposta;
+}
+
+interface tratar-entrada {
+  record entrada { emissor: string, tipo: string, carga: list<u8> }
+  tratar: func(e: entrada) -> list<u8>;
+}
+
+interface verificar {
+  variant veredito { folga(f32), quebra(string) }
+  verificar: func(encaixe: string, entrada: list<u8>, saida: list<u8>) -> veredito;
+}
+
+interface confirmar {
+  use efeito.{pedido};
+  confirmar: func(p: pedido) -> bool;
+}

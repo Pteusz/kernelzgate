@@ -1,0 +1,157 @@
+[
+  {
+    "candidato": "WL + hash-consing",
+    "C3a": true,
+    "C3b": true,
+    "C3a_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "estranha",
+        0
+      ],
+      "estranha_folga": 0.167,
+      "sem_A_e_sem_estranha": [
+        "B",
+        2
+      ]
+    },
+    "C3b_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_fecha": false
+    }
+  },
+  {
+    "candidato": "Anti-unificacao (busca exaustiva)",
+    "C3a": true,
+    "C3b": true,
+    "C3a_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "estranha",
+        0
+      ],
+      "estranha_folga": 0.167,
+      "sem_A_e_sem_estranha": [
+        "B",
+        2
+      ]
+    },
+    "C3b_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_fecha": false
+    }
+  },
+  {
+    "candidato": "Heap/torsor em vetores simbolicos",
+    "C3a": true,
+    "C3b": true,
+    "C3a_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "estranha",
+        0
+      ],
+      "estranha_folga": 0.167,
+      "sem_A_e_sem_estranha": [
+        "B",
+        2
+      ]
+    },
+    "C3b_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_fecha": false
+    }
+  },
+  {
+    "candidato": "WL + individualizacao-refinamento",
+    "C3a": true,
+    "C3b": true,
+    "C3a_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "estranha",
+        0
+      ],
+      "estranha_folga": 0.167,
+      "sem_A_e_sem_estranha": [
+        "B",
+        2
+      ]
+    },
+    "C3b_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_fecha": false
+    }
+  },
+  {
+    "candidato": "Refinamento de cores em dois modos (identidade: individualizacao; mapeamento: WL por profundidade)",
+    "C3a": true,
+    "C3b": true,
+    "C3a_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "estranha",
+        0
+      ],
+      "estranha_folga": 0.167,
+      "sem_A_e_sem_estranha": [
+        "B",
+        2
+      ]
+    },
+    "C3b_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_fecha": false
+    }
+  }
+]

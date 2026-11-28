@@ -1,0 +1,42 @@
+#![allow(dead_code)]
+use std::path::PathBuf;
+
+/// Caminho do .wasm de uma unidade de teste (gerado por scripts/construir-unidades.sh).
+pub fn wasm(nome: &str) -> PathBuf {
+    wasm_alvo(nome, "wasm32-wasip2")
+}
+
+pub fn wasm_p3(nome: &str) -> PathBuf {
+    wasm_alvo(nome, "wasm32-wasip3")
+}
+
+fn wasm_alvo(nome: &str, alvo: &str) -> PathBuf {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../testes/unidades/target").join(alvo).join("release")
+        .join(format!("{}.wasm", nome.replace('-', "_")));
+    assert!(p.exists(), "rode scripts/construir-unidades.sh antes ({})", p.display());
+    p
+}
+
+/// Pasta descartável, apagada quando o teste termina.
+pub struct Temp(pub PathBuf);
+
+impl Temp {
+    pub fn nova(nome: &str) -> Temp {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let p = std::env::temp_dir().join(format!(
+            "kg-{}-{}-{nome}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::create_dir_all(&p).unwrap();
+        Temp(p)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}

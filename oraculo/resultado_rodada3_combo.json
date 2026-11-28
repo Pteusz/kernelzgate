@@ -1,0 +1,49 @@
+[
+  {
+    "candidato": "Refinamento de cores em dois modos (identidade: individualizacao; mapeamento: WL por profundidade)",
+    "C1": true,
+    "C1b": true,
+    "C2": true,
+    "C3": false,
+    "C3_det": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "estranha",
+        0
+      ],
+      "estranha": 0
+    },
+    "C4": true,
+    "C4_det": null,
+    "C5": true,
+    "C6": true,
+    "C7": true,
+    "C8_serie": [
+      [
+        0,
+        1.0
+      ],
+      [
+        0,
+        0.722
+      ],
+      [
+        0,
+        0.444
+      ],
+      [
+        0,
+        0.167
+      ],
+      null
+    ],
+    "C8": true,
+    "C9": true,
+    "custo_n12_ms": 0.3,
+    "custo_n5000_ms": 111,
+    "custo": true
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "_nota": "Rodada 5. Escrito ANTES de rodar. Candidato: refinamento de cores em dois modos.",
+  "incremental": {
+    "_caso": "grafo aleatorio de 50.000 nos e 70.000 arestas; troca o rotulo de 1 no",
+    "resultado_identico_ao_recalculo_completo": true,
+    "nos_recalculados_no_maximo_bola_de_3_saltos": true,
+    "tempo_ate_5pct_do_completo": true
+  },
+  "profundo": {
+    "_caso": "cadeia de 100.000 nos (cada no aponta para o proximo), contra uma copia com ids renomeados",
+    "identidade_sem_estourar_pilha_e_abaixo_de_10s": true,
+    "mapeamento_fecha_nivel_0_com_folga_1_abaixo_de_10s": true
+  }
+}

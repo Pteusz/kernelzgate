@@ -1,0 +1,11 @@
+{
+  "_nota": "Resultado esperado escrito ANTES de rodar. Nao alterar depois da rodada 1.",
+  "C1": {"identidade_igual": true, "nivel": 0},
+  "C3": {"com_A": {"escolhido": "A", "nivel": 0},
+         "sem_A": {"escolhido": "B", "nivel": 2},
+         "estranha_fecha_ate_L2": false},
+  "C5": {"nivel": 2,
+         "mapeamento": {"a1": "b1", "a2": "b2", "a3": "b3", "a4": "b4"},
+         "igual_sem_rotulos_de_A": true,
+         "vaza_valor_de_A": false}
+}

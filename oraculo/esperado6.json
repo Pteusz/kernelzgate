@@ -1,0 +1,12 @@
+{
+  "_nota": "Rodada 6. Escrito ANTES de rodar. Candidato novo: refinamento de cores em dois modos + hash-consing topologico (Merkle) como cor inicial. Nas partes aciclicas, cada no recebe o hash de tudo o que vem depois (e de tudo o que vem antes) dele, calculado em ordem topologica, sem recursao. Nos nos em ciclo, vale a cor do rotulo, e o WL e a individualizacao seguem como antes. No mapeamento, quando as cores Merkle nao casam, o WL simples e o fallback.",
+  "esperado": {
+    "rodada3_e_4": "todos os casos passam como no candidato anterior (C1, C1b, C2, C3a, C3b, C4, C5, C6, C7, C8, C9, custo)",
+    "profundo": {"identidade_sem_estourar_e_abaixo_de_10s": true, "mapeamento_fecha_nivel_0_folga_1_abaixo_de_10s": true},
+    "incremental": {
+      "identico_ao_recalculo_completo": true,
+      "nos_recalculados_no_maximo": "ancestrais + descendentes do no mudado + bola de 3 saltos",
+      "_troca_registrada": "com Merkle, mudar um no muda de fato a identidade de quem depende dele (como no Unison). O custo passa a ser proporcional as identidades que mudaram, nao a bola de 3 saltos."
+    }
+  }
+}

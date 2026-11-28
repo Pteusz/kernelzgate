@@ -1,0 +1,19 @@
+{
+  "_nota": "Rodada 3. Escrito ANTES de rodar. Correcoes do harness registradas aqui, antes de qualquer resultado:",
+  "correcao_1_perturbacao": "perturbar() nao pode recolocar aresta removida nem duplicar aresta; k mudancas = k arestas trocadas de fato.",
+  "correcao_2_folga": "nos niveis 2 e 3 (rotulos de no apagados) o termo de rotulos sai da similaridade: s = arestas preservadas / max arestas. Nos niveis 0 e 1 continua (arestas + rotulos) / (max arestas + max nos).",
+  "candidato_novo": "WL + individualizacao-refinamento (identidade canonica exata; mapeamento com desempate por individualizacao).",
+  "esperado": {
+    "C1": {"identidade_igual": true, "nivel": 0},
+    "C1b_regulares": {"identidade_diferente": true},
+    "C2": {"nova_compativel_mais_saliente": true},
+    "C3": {"com_A": ["A", 0], "sem_A": ["B", 2], "estranha_fecha_ate_L2": false},
+    "C4": {"fecha_em_algum_nivel": false},
+    "C5": {"nivel": 2, "mapeamento": {"a1": "b1", "a2": "b2", "a3": "b3", "a4": "b4"}, "igual_sem_rotulos": true, "vaza": false},
+    "C6": {"nivel": 1, "delta_so_valores": true},
+    "C7": {"arranjo_fecha_nivel": 0},
+    "C8": {"k1_e_k2_fecham_no_nivel_0": true, "k4_nao_fecha_em_nenhum_nivel": true, "monotonica": true, "nunca_sobe_de_nivel_por_ruido": true},
+    "C9": {"identico": true},
+    "custo": {"n12_abaixo_de_2s": true, "n5000_abaixo_de_10s": true}
+  }
+}

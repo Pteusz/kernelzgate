@@ -1,0 +1,19 @@
+{
+  "incremental": {
+    "identico": true,
+    "nos_recalculados": 158,
+    "bola_3_saltos": 158,
+    "ms_completo": 830,
+    "ms_incremental": 6.9,
+    "pct": 0.831,
+    "passou": true
+  },
+  "profundo": {
+    "identidade_s": 60.0,
+    "identidade_erro": "passou de 60 s",
+    "mapeamento_s": 13.96,
+    "mapeamento_erro": null,
+    "mapeamento": null,
+    "passou": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "_nota": "Rodada 4. Escrito ANTES de rodar. Mudanca registrada: a tolerancia tau pertence ao encaixe (padrao 0.8). Os demais casos nao mudam (mesmo tau padrao).",
+  "C3a_tau_0.8": {
+    "com_A": ["A", 0],
+    "sem_A": ["estranha", 0],
+    "estranha_folga_menor_que_1": true,
+    "sem_A_e_sem_estranha": ["B", 2]
+  },
+  "C3b_tau_1.0_sem_excedente": {
+    "com_A": ["A", 0],
+    "sem_A": ["B", 2],
+    "estranha_fecha": false
+  }
+}

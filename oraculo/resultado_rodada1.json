@@ -1,0 +1,92 @@
+[
+  {
+    "candidato": "WL + hash-consing",
+    "C1": true,
+    "C3": true,
+    "C5": true,
+    "C3_detalhe": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_ate_L2": false
+    },
+    "C5_detalhe": {
+      "nivel": 2,
+      "folga": 1.0,
+      "mapeamento": {
+        "a1": "b1",
+        "a2": "b2",
+        "a3": "b3",
+        "a4": "b4"
+      },
+      "sem_rotulos_igual": true,
+      "vaza": false
+    },
+    "ms": 2.6
+  },
+  {
+    "candidato": "Anti-unificacao (isomorfismo + LGG)",
+    "C1": true,
+    "C3": true,
+    "C5": true,
+    "C3_detalhe": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_ate_L2": false
+    },
+    "C5_detalhe": {
+      "nivel": 2,
+      "folga": 0.0,
+      "mapeamento": {
+        "a1": "b1",
+        "a2": "b2",
+        "a3": "b3",
+        "a4": "b4"
+      },
+      "sem_rotulos_igual": true,
+      "vaza": false
+    },
+    "ms": 0.5
+  },
+  {
+    "candidato": "Heap/torsor em vetores simbolicos",
+    "C1": true,
+    "C3": true,
+    "C5": true,
+    "C3_detalhe": {
+      "com_A": [
+        "A",
+        0
+      ],
+      "sem_A": [
+        "B",
+        2
+      ],
+      "estranha_ate_L2": false
+    },
+    "C5_detalhe": {
+      "nivel": 2,
+      "folga": 1.0,
+      "mapeamento": {
+        "a1": "b1",
+        "a2": "b2",
+        "a3": "b3",
+        "a4": "b4"
+      },
+      "sem_rotulos_igual": true,
+      "vaza": false
+    },
+    "ms": 82.7
+  }
+]
