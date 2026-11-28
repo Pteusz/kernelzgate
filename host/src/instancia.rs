@@ -4,17 +4,46 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
+use serde::Deserialize;
 
 use crate::base::Base;
 use crate::membrana::{Efeitos, ARQUIVO_EXTERNO};
 use crate::motor::Motor;
 use crate::nucleo::{Entrada, Nucleo, Saida};
+use crate::recorrencia::JANELA_PADRAO;
 use crate::unidade::{self, Unidade};
 
 pub const ARQUIVO_BASE: &str = "base.sqlite";
 /// Cópia de cada unidade já usada, por hash: o replay não depende de `unidades/`.
 pub const PASTA_OBJETOS: &str = "objetos";
+/// Opcional.
+pub const ARQUIVO_CONFIG: &str = "config.json";
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Config {
+    janela: usize,
+}
+
+impl Default for Config {
+    fn default() -> Config {
+        Config { janela: JANELA_PADRAO }
+    }
+}
+
+fn config(pasta: &Path) -> Result<Config> {
+    let arquivo = pasta.join(ARQUIVO_CONFIG);
+    if !arquivo.exists() {
+        return Ok(Config::default());
+    }
+    let c: Config = serde_json::from_slice(&std::fs::read(&arquivo)?)
+        .with_context(|| arquivo.display().to_string())?;
+    if c.janela == 0 {
+        bail!("{}: janela precisa ser maior que zero", arquivo.display());
+    }
+    Ok(c)
+}
 
 pub struct Instancia {
     pub nome: String,
@@ -47,8 +76,9 @@ impl Instancia {
         Ok(i)
     }
 
-    /// Relê `unidades/`. Unidades entram e saem sem reiniciar o host.
+    /// Relê `unidades/` e a configuração. Tudo muda sem reiniciar o host.
     pub fn recarregar(&mut self) -> Result<()> {
+        self.nucleo.janela = config(&self.pasta)?.janela;
         let mut atuais = BTreeMap::new();
         self.ignoradas.clear();
         let mut arquivos = std::fs::read_dir(self.pasta.join("unidades"))?

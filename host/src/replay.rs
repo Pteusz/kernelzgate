@@ -37,6 +37,7 @@ pub fn replay(motor: Motor, pasta: &Path, ate: u64) -> Result<Relatorio> {
     for e in gravados.iter().filter(|e| e.dono == HOST && e.seq <= ate) {
         match e.chave.as_str() {
             "unidades" => conjunto = serde_json::from_slice(&e.valor)?,
+            "janela" => nucleo.janela = serde_json::from_slice(&e.valor)?,
             "entrada" => {
                 entradas += 1;
                 let mut unidades = BTreeMap::new();

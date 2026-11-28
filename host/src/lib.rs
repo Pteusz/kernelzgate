@@ -10,6 +10,7 @@ pub mod motor;
 pub mod nucleo;
 pub mod placar;
 pub mod primitivo;
+pub mod recorrencia;
 pub mod replay;
 pub mod servidor;
 pub mod unidade;

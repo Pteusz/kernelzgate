@@ -12,6 +12,8 @@ use crate::nucleo::Carimbo;
 pub const ALFA: f64 = 0.3;
 /// Abaixo disso a unidade fica latente naquele posto.
 pub const LIMIAR: f64 = -0.5;
+/// Carimbo de quem respondeu a uma entrada que não voltou.
+pub const NAO_VOLTOU: &str = "quebra:nao-voltou";
 
 /// (quem pede — `None` é o host —, encaixe).
 pub type Posto = (Option<String>, String);
@@ -45,7 +47,10 @@ impl Placar {
     fn contar(&mut self, c: &Carimbo) {
         let Some(unidade) = &c.ocupante else { return };
         let posto = self.postos.entry((c.consumidor.clone(), c.encaixe.clone())).or_default();
-        posto.titular = Some(unidade.clone());
+        // Atribuição por recorrência não é passagem: não muda quem é titular.
+        if c.resultado != NAO_VOLTOU {
+            posto.titular = Some(unidade.clone());
+        }
         let passo = match c.resultado.as_str() {
             "ok" => 1.0,
             // A quebra foi de quem esta unidade chamou.

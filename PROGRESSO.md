@@ -98,3 +98,16 @@ Testes (`host/tests/e5_membrana.rs`), 6/6 passando:
 - o replay devolve as respostas gravadas e não repete a escrita externa;
 - o verificador dá folga ou quebra, na entrada e entre unidades; quem é
   reprovado duas vezes perde o posto; verificador que trapa perde o dele.
+
+## E6 — Recorrência e atribuição (concluída)
+
+Assinaturas de cada entrada nos níveis 0 e 1, em janelas tiradas do log; quando
+a recorrência cai, quem respondeu ao que não voltou perde contador.
+
+Testes (`host/tests/e6_recorrencia.rs`), 4/4 passando:
+
+- o verificador que aprova tudo degrada quando os emissores somem, mesmo com o
+  host reiniciado no meio, e o replay é idêntico;
+- quem volta não custa nada; queda de exatamente 20% não conta;
+- a troca do tipo de pedido derruba os dois níveis;
+- a janela padrão é 100.

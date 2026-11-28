@@ -14,7 +14,8 @@ use crate::forma;
 use crate::juiz::{self, bytes, Juizes, CONFIRMAR, VERIFICAR};
 use crate::membrana::{abrir, Diario, Efeitos};
 use crate::motor::{Limites, Motor};
-use crate::placar::{Placar, Posto};
+use crate::placar::{Placar, Posto, NAO_VOLTOU};
+use crate::recorrencia::{Recorrencia, JANELA_PADRAO};
 use crate::unidade::Unidade;
 
 /// Encaixe do host onde chega o que vem de fora.
@@ -58,6 +59,9 @@ pub struct Nucleo {
     pub unidades: BTreeMap<String, Arc<Unidade>>,
     pub limites: Limites,
     pub efeitos: Arc<Efeitos>,
+    /// Entradas por janela de recorrência.
+    pub janela: usize,
+    recorrencia: Recorrencia,
     cache: Cache,
     placar: Placar,
     rt: tokio::runtime::Runtime,
@@ -71,6 +75,8 @@ impl Nucleo {
             unidades: BTreeMap::new(),
             limites: Limites::default(),
             efeitos: Arc::new(efeitos),
+            janela: JANELA_PADRAO,
+            recorrencia: Recorrencia::default(),
             cache: Cache::default(),
             placar: Placar::default(),
             rt: tokio::runtime::Builder::new_current_thread().enable_time().build()?,
@@ -89,18 +95,46 @@ impl Nucleo {
         Ok(Resolucao::nova(&self.unidades, &mut self.cache, &self.placar).motivos())
     }
 
-    /// Grava o conjunto de unidades quando muda: é o que o replay precisa saber.
-    fn registrar_unidades(&self) -> Result<()> {
+    /// Grava o conjunto de unidades e a janela quando mudam: é o que o replay precisa saber.
+    fn registrar(&self) -> Result<()> {
         let atual = serde_json::to_vec(&self.unidades.keys().collect::<Vec<_>>())?;
         let diario = abrir(&self.diario);
         if diario.ler(HOST, "unidades")?.as_deref() != Some(&atual[..]) {
             diario.inserir(HOST, "unidades", &atual, 0)?;
         }
+        let janela = serde_json::to_vec(&self.janela)?;
+        let gravada = diario.ler(HOST, "janela")?;
+        if gravada.map_or(self.janela != JANELA_PADRAO, |g| g != janela) {
+            diario.inserir(HOST, "janela", &janela, 0)?;
+        }
         Ok(())
     }
 
     pub fn processar(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
-        self.registrar_unidades()?;
+        let (origem, saida) = self.responder(entrada)?;
+        self.atribuir(origem)?;
+        Ok((origem, saida))
+    }
+
+    /// Se a entrada fechou uma janela em queda, desconta de quem respondeu.
+    fn atribuir(&mut self, origem: u64) -> Result<()> {
+        self.recorrencia.atualizar(&abrir(&self.diario))?;
+        for ((consumidor, encaixe), unidade) in self.recorrencia.perdidos() {
+            let carimbo = Carimbo {
+                encaixe,
+                consumidor,
+                ocupante: Some(unidade),
+                combustivel_usado: 0,
+                folga: 0.0,
+                resultado: NAO_VOLTOU.into(),
+            };
+            carimbar(&self.diario, &carimbo, origem)?;
+        }
+        Ok(())
+    }
+
+    fn responder(&mut self, entrada: &Entrada) -> Result<(u64, Saida)> {
+        self.registrar()?;
         self.placar()?;
         let origem = abrir(&self.diario).inserir(HOST, "entrada", &serde_json::to_vec(entrada)?, 0)?.seq;
         let mut resolucao = Resolucao::nova(&self.unidades, &mut self.cache, &self.placar);
