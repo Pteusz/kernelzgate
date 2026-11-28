@@ -160,10 +160,6 @@ impl Interface {
         let mut funcoes = Vec::new();
         for (nome, externo) in instancia.exports(engine) {
             let ComponentItem::ComponentFunc(f) = externo.ty else { continue };
-            // A entrada é síncrona, e uma tarefa síncrona não pode esperar um encaixe assíncrono.
-            if f.async_() {
-                bail!("função assíncrona em encaixe não é suportada no V1");
-            }
             let params = f.params().map(|(n, t)| Ok((n.to_string(), declarar(&t)?))).collect::<Result<_>>()?;
             let resultado = f.results().next().map(|t| declarar(&t)).transpose()?;
             funcoes.push(Df { nome: nome.to_string(), params, resultado });

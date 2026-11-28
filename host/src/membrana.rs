@@ -38,6 +38,9 @@ pub struct Contexto {
     pub quebrou_dependencia: bool,
     /// Dentro de um verificador ou confirmador: nenhum efeito.
     pub juiz: bool,
+    /// Pedidos `async` desta chamada atravessam um por vez, para o combustível
+    /// fechar e o replay ver a mesma ordem.
+    pub fila: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// Resposta de um efeito, como fica no log.
@@ -155,7 +158,8 @@ fn falha(e: anyhow::Error) -> wasmtime::Error {
 
 type Loja<'a> = StoreContextMut<'a, Estado<Contexto>>;
 
-pub fn ligar(linker: &mut Linker<Estado<Contexto>>) -> anyhow::Result<()> {
+/// `efeito_assincrono`: a unidade declarou `pedir: async func`.
+pub fn ligar(linker: &mut Linker<Estado<Contexto>>, efeito_assincrono: bool) -> anyhow::Result<()> {
     let mut base = linker.instance("kernelzgate:nucleo/base@0.1.0").map_err(erro)?;
     base.func_wrap("gravar", |loja: Loja, (chave, valor): (String, Vec<u8>)| {
         let c = &loja.data().contexto;
@@ -176,12 +180,27 @@ pub fn ligar(linker: &mut Linker<Estado<Contexto>>) -> anyhow::Result<()> {
     })
     .map_err(erro)?;
     let mut efeito = linker.instance("kernelzgate:nucleo/efeito@0.1.0").map_err(erro)?;
-    efeito
-        .func_wrap_async("pedir", |loja: Loja, (p,): (Pedido,)| {
-            let c = &loja.data().contexto;
-            let (mundo, origem, de_juiz) = (c.mundo.clone(), c.origem, c.juiz);
-            Box::new(async move { Ok((pedir(mundo, p, origem, de_juiz).await.map_err(falha)?,)) })
-        })
-        .map_err(erro)?;
+    if efeito_assincrono {
+        efeito
+            .func_wrap_concurrent("pedir", |acesso, (p,): (Pedido,)| {
+                Box::pin(async move {
+                    let (mundo, origem, de_juiz, fila) = acesso.with(|mut a| {
+                        let c = &a.data_mut().contexto;
+                        (c.mundo.clone(), c.origem, c.juiz, c.fila.clone())
+                    });
+                    let _vez = fila.lock().await;
+                    Ok((pedir(mundo, p, origem, de_juiz).await.map_err(falha)?,))
+                })
+            })
+            .map_err(erro)?;
+    } else {
+        efeito
+            .func_wrap_async("pedir", |loja: Loja, (p,): (Pedido,)| {
+                let c = &loja.data().contexto;
+                let (mundo, origem, de_juiz) = (c.mundo.clone(), c.origem, c.juiz);
+                Box::new(async move { Ok((pedir(mundo, p, origem, de_juiz).await.map_err(falha)?,)) })
+            })
+            .map_err(erro)?;
+    }
     Ok(())
 }

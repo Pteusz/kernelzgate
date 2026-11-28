@@ -79,6 +79,15 @@ interface efeito {
 }
 ```
 
+**Funções `async`.** `tratar`, `verificar`, `confirmar`, `efeito.pedir` e a
+função de qualquer encaixe podem ser declaradas `async func` no WIT da própria
+unidade. `async` é propriedade da chamada, não da forma: não entra no grafo, e
+uma função de um jeito ocupa um encaixe declarado do outro no mesmo nível de
+correspondência. O host atende cada import como quem pede o declarou e chama o
+ocupante como ele se declarou. Enquanto uma unidade espera, não gasta
+combustível, mas o tempo conta para o limite dela. Efeitos `async` passam pela
+mesma membrana e a resposta é gravada igual.
+
 Os efeitos do V1 são só dois, para teste: `relogio` (reversível, devolve a hora)
 e `registrar-externo` (irreversível, só escreve num arquivo de teste). Toda
 resposta de efeito é gravada na base (é o não determinismo da borda, que o
@@ -232,6 +241,7 @@ tabela de critérios da premissa.
 | E7 Multisite e deploy | duas instâncias no mesmo binário, script de release | atualizar uma instância depende da outra; o deploy em VPS limpa passa de 5 min de máquina |
 | E8 Atribuição pela folga | desconto só na menor folga | desconta de mais de uma unidade numa cadeia 0,9 / 0,3 / 0,9; alguém perde contador sem verificador; `desconhecido:atribuicao` não aparece |
 | E9 Latente volta | recomeço por troca de verificador e último recurso | trocar o verificador não devolve a latente; a única candidata, latente, vira `nao-ligado`; o último recurso usa mais que meio combustível |
+| E10 Encaixe assíncrono | `async func` na entrada, nos encaixes e nos efeitos | unidade com função `async` em encaixe não roda; unidade síncrona não ocupa encaixe declarado `async`, ou o contrário; o replay de uma entrada com efeito `async` não reproduz; espera acima do limite não quebra com `tempo` |
 
 Unidades de teste: escritas em Rust (`cargo component`), mínimas e dentro de
 `testes/unidades/`. Exemplos: `eco`, `soma`, `trapa`, `laco-infinito`,

@@ -167,3 +167,23 @@ Testes da E4, E5 e E7 mudaram onde esperavam `503`/`nao-ligado` para uma latente
 sozinha.
 
 Total: 50 testes passando.
+
+## E10 — Encaixe assíncrono (concluída)
+
+`async func` vale na entrada, em qualquer encaixe e em `efeito.pedir`, nos dois
+sentidos entre unidades síncronas e assíncronas.
+
+Testes (`host/tests/e10_assincrono.rs`, 4/4):
+
+- unidade síncrona num encaixe declarado `async`, com dois pedidos juntos; a
+  quebra dela vira `dependencia` para quem pediu; replay idêntico;
+- unidade `async` num encaixe `async` e num encaixe síncrono;
+- efeito `async`: sem confirmador, aprovado e recusado por um confirmador
+  `async`, e `relogio`; o replay reproduz as respostas sem repetir o efeito;
+- 400 ms de espera gastam o mesmo combustível que 1 ms; 8 s de espera, na unidade
+  ou no ocupante, quebram com `tempo`.
+
+Unidades novas: `dobrador`, `dobrador-lento`, `pede-dobro`,
+`entrada-assincrona`, `confirmador-lento`.
+
+Total: 54 testes passando.

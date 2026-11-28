@@ -5,11 +5,9 @@ use std::path::PathBuf;
 
 /// Caminho do .wasm de uma unidade de teste (gerado por scripts/construir-unidades.sh).
 pub fn wasm(nome: &str) -> PathBuf {
-    wasm_alvo(nome, "wasm32-wasip2")
-}
-
-pub fn wasm_p3(nome: &str) -> PathBuf {
-    wasm_alvo(nome, "wasm32-wasip3")
+    // As mesmas de scripts/construir-unidades.sh.
+    const P3: [&str; 4] = ["assincrona", "dobrador-lento", "entrada-assincrona", "confirmador-lento"];
+    wasm_alvo(nome, if P3.contains(&nome) { "wasm32-wasip3" } else { "wasm32-wasip2" })
 }
 
 fn wasm_alvo(nome: &str, alvo: &str) -> PathBuf {

@@ -64,7 +64,7 @@ fn trap_e_reconhecido() {
 fn unidade_wasi_03_assincrona_roda() {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let motor = Motor::novo().unwrap();
-    let bytes = std::fs::read(comum::wasm_p3("assincrona")).unwrap();
+    let bytes = std::fs::read(comum::wasm("assincrona")).unwrap();
     let componente = motor.compilar(&bytes).unwrap();
     let usa_03 = componente.component_type().imports(&motor.engine).any(|(n, _)| n.starts_with("wasi:") && n.contains("@0.3."));
     assert!(usa_03, "o componente deveria importar WASI 0.3");

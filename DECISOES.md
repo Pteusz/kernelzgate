@@ -56,8 +56,7 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   nomes e ordem; o nome da interface não importa). O host não adapta para si.
 - Unidade só roda se todo encaixe tiver ocupante que também roda; dependência
   circular não roda. Uma unidade não ocupa o próprio encaixe.
-- Função `async` em encaixe não é suportada no V1: a entrada é síncrona e uma
-  tarefa síncrona não pode esperar. WASI 0.3 dentro da unidade não é afetado.
+- Funções `async`: ver a seção da E10.
 - Cada passagem usa instância nova do ocupante, com o combustível que resta a
   quem chamou. Se o ocupante quebra, quem chamou é carimbado
   `quebra:dependencia`.
@@ -148,6 +147,30 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   (ou onde não havia nenhum) dá à latente uma tentativa; se ela quebrar pelo
   substrato antes de ele julgar algo, o contador segue de onde estava, em vez de
   recomeçar em 0, e ela continua latente.
+
+## Funções assíncronas (E10)
+
+- Quem decide como o import é atendido é o tipo que a unidade declarou; o
+  ocupante é sempre chamado com `call_async`, que serve aos dois jeitos. Cada
+  passagem continua numa instância (e num `Store`) nova, por isso um ocupante
+  `async` serve a quem pede de forma síncrona.
+- Pedidos `async` de uma mesma chamada (passagens e efeitos) atravessam o host um
+  por vez, mesmo que a unidade os dispare juntos: o combustível fecha e o replay
+  vê a mesma ordem. Há concorrência só do lado de dentro da unidade.
+- Se a unidade dispara um pedido `async` e responde sem esperar por ele, o pedido
+  pode ser abandonado no meio, sem carimbo.
+- Uma exportação síncrona não pode esperar um import declarado `async` que
+  demore: o substrato trapa. Quem declara um import `async` e quer esperar por
+  ele deve ter a própria exportação `async`. Um ocupante que só calcula responde
+  na hora e funciona dos dois jeitos.
+- O limite de tempo é o de sempre (100 epochs de 10 ms) e o prazo no host é o
+  dobro, 2 s por chamada: é o prazo que corta uma espera.
+- Se o ocupante estoura o tempo, ele leva `quebra:tempo` e quem pediu,
+  `quebra:dependencia`. Como os dois prazos correm juntos, às vezes quem pediu
+  estoura antes e leva `quebra:tempo`, sem carimbo do ocupante. As duas formas
+  são copiadas pelo replay, não reexecutadas.
+- `wasi:clocks` continua parado em zero, mas `wait-for` espera de verdade.
+- `base.gravar` e `base.ler` continuam síncronas: o contrato não pede `async`.
 
 ## Multisite e deploy (E7)
 

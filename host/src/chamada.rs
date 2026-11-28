@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::anyhow;
 use wasmtime::component::types::ComponentItem;
-use wasmtime::component::{Linker, Val};
+use wasmtime::component::{Component, Linker, Val};
 use wasmtime::AsContextMut;
 
 use crate::adaptador::{converter, PlanoFuncao};
@@ -68,6 +68,7 @@ pub fn chamar(
             origem,
             quebrou_dependencia: false,
             juiz: de_juiz,
+            fila: Default::default(),
         };
         let limites = Limites { combustivel, ..mundo.limites };
         let mut loja = match motor::nova_store(&mundo.motor, limites, contexto) {
@@ -78,7 +79,9 @@ pub fn chamar(
         let prazo = Duration::from_millis(limites.epocas.saturating_mul(20).min(600_000));
         let trabalho = async {
             let mut linker = motor::novo_linker(&mundo.motor).map_err(Falha::Montagem)?;
-            membrana::ligar(&mut linker).map_err(Falha::Montagem)?;
+            let componente = &ligacao.unidade.componente;
+            membrana::ligar(&mut linker, e_assincrona(componente, DO_HOST[1], "pedir"))
+                .map_err(Falha::Montagem)?;
             ligar_encaixes(&mut linker, &ligacao).map_err(Falha::Montagem)?;
             let inst = linker.instantiate_async(&mut loja, &ligacao.unidade.componente).await?;
             let iface = inst
@@ -103,6 +106,16 @@ pub fn chamar(
         let combustivel_usado = combustivel.saturating_sub(loja.get_fuel().unwrap_or(0));
         Chamada { resultado: r, combustivel_usado }
     })
+}
+
+/// A unidade declarou este import como `async func`?
+fn e_assincrona(componente: &Component, import: &str, funcao: &str) -> bool {
+    let engine = componente.engine();
+    let tipo = componente.component_type();
+    let Some(externo) = tipo.get_import(engine, import) else { return false };
+    let ComponentItem::ComponentInstance(i) = externo.ty else { return false };
+    let achada = i.get_export(engine, funcao);
+    matches!(achada.map(|e| e.ty), Some(ComponentItem::ComponentFunc(f)) if f.async_())
 }
 
 /// O que se precisa saber para atender uma função de um encaixe.
@@ -196,6 +209,13 @@ async fn passar(alvo: &Alvo, p: &Pedinte, args: &[Val]) -> wasmtime::Result<(Opt
     Ok((saida, c.combustivel_usado))
 }
 
+/// Desconta o que o ocupante gastou do que quem pediu tem agora.
+fn descontar(mut loja: impl AsContextMut<Data = Estado<Contexto>>, usado: u64) -> wasmtime::Result<()> {
+    let mut loja = loja.as_context_mut();
+    let resta = loja.get_fuel()?;
+    loja.set_fuel(resta.saturating_sub(usado))
+}
+
 fn entregar(saida: Option<Vec<Val>>, destino: &mut [Val], contexto: &mut Contexto) -> wasmtime::Result<()> {
     let Some(saida) = saida else {
         contexto.quebrou_dependencia = true;
@@ -226,17 +246,37 @@ fn ligar_encaixes(linker: &mut Linker<Estado<Contexto>>, ligacao: &Ligacao) -> a
                 ligacao: elo.alvo.clone(),
                 plano: plano.clone(),
             });
-            instancia
-                .func_new_async(nome, move |mut loja, _, args, destino| {
-                    let alvo = alvo.clone();
-                    Box::new(async move {
-                        let p = pedinte(&mut loja)?;
-                        let (saida, usado) = passar(&alvo, &p, args).await?;
-                        loja.set_fuel(p.combustivel.saturating_sub(usado))?;
-                        entregar(saida, destino, &mut loja.data_mut().contexto)
+            // O jeito de atender segue o que quem pede declarou; o ocupante pode
+            // ser do outro jeito.
+            if e_assincrona(&ligacao.unidade.componente, import, nome) {
+                instancia
+                    .func_new_concurrent(nome, move |acesso, _, args, destino| {
+                        let alvo = alvo.clone();
+                        Box::pin(async move {
+                            let fila = acesso.with(|mut a| a.data_mut().contexto.fila.clone());
+                            let _vez = fila.lock().await;
+                            let p = acesso.with(|a| pedinte(a))?;
+                            let (saida, usado) = passar(&alvo, &p, args).await?;
+                            acesso.with(|mut a| {
+                                descontar(&mut a, usado)?;
+                                entregar(saida, destino, &mut a.data_mut().contexto)
+                            })
+                        })
                     })
-                })
-                .map_err(erro)?;
+                    .map_err(erro)?;
+            } else {
+                instancia
+                    .func_new_async(nome, move |mut loja, _, args, destino| {
+                        let alvo = alvo.clone();
+                        Box::new(async move {
+                            let p = pedinte(&mut loja)?;
+                            let (saida, usado) = passar(&alvo, &p, args).await?;
+                            descontar(&mut loja, usado)?;
+                            entregar(saida, destino, &mut loja.data_mut().contexto)
+                        })
+                    })
+                    .map_err(erro)?;
+            }
         }
     }
     Ok(())
