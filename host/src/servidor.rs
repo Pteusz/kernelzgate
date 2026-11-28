@@ -1,13 +1,16 @@
-//! Borda HTTP: `POST /entrada/<instancia>`. Só em 127.0.0.1, uma entrada por vez.
+//! Borda HTTP: `POST /entrada/<instancia>`. Só em 127.0.0.1. Cada instância tem
+//! a sua fila e a sua linha de execução: uma entrada por vez, e nenhuma espera
+//! pela outra.
 
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, Sender};
 
 use anyhow::{bail, Context, Result};
 use tiny_http::{Method, Request, Response, Server};
 
-use crate::instancia::Instancia;
+use crate::instancia::{nome_de, Instancia};
 use crate::motor::Motor;
 use crate::nucleo::{Entrada, Saida};
 
@@ -15,22 +18,29 @@ pub const CARGA_MAXIMA: usize = 256 << 10;
 
 pub struct Servidor {
     http: Server,
-    instancias: BTreeMap<String, Instancia>,
+    filas: BTreeMap<String, Sender<Request>>,
 }
 
 impl Servidor {
-    /// `porta` 0 = escolhida pelo sistema.
+    /// `porta` 0 = escolhida pelo sistema. Uma instância que não abre não
+    /// impede as outras: é tentada de novo a cada pedido para ela.
     pub fn novo(motor: Motor, pastas: &[PathBuf], porta: u16) -> Result<Servidor> {
-        let mut instancias = BTreeMap::new();
+        let mut filas = BTreeMap::new();
         for pasta in pastas {
-            let i = Instancia::abrir(motor.clone(), pasta)?;
-            let nome = i.nome.clone();
-            if instancias.insert(nome.clone(), i).is_some() {
+            let nome = nome_de(pasta)?;
+            if filas.contains_key(&nome) {
                 bail!("duas instâncias chamadas {nome}");
             }
+            let aberta = abrir(&motor, pasta);
+            let (fila, pedidos) = channel();
+            let (motor, pasta) = (motor.clone(), pasta.clone());
+            std::thread::Builder::new()
+                .name(nome.clone())
+                .spawn(move || trabalhar(motor, &pasta, aberta, pedidos))?;
+            filas.insert(nome, fila);
         }
         let http = Server::http(("127.0.0.1", porta)).map_err(|e| anyhow::anyhow!("porta {porta}: {e}"))?;
-        Ok(Servidor { http, instancias })
+        Ok(Servidor { http, filas })
     }
 
     pub fn porta(&self) -> Result<u16> {
@@ -39,40 +49,68 @@ impl Servidor {
 
     pub fn atender(&mut self) -> Result<()> {
         loop {
-            let mut pedido = self.http.recv()?;
-            let (status, corpo) = self.responder(&mut pedido);
-            // Quem desistiu de esperar não derruba o servidor.
-            let _ = pedido.respond(Response::from_data(corpo).with_status_code(status));
+            let pedido = self.http.recv()?;
+            let nome = pedido.url().strip_prefix("/entrada/");
+            let fila = nome.and_then(|n| self.filas.get(n));
+            let (Some(fila), Method::Post) = (fila, pedido.method()) else {
+                responder(pedido, texto(404, "use POST /entrada/<instancia>"));
+                continue;
+            };
+            if let Err(parada) = fila.send(pedido) {
+                responder(parada.0, texto(500, "instância parada"));
+            }
         }
     }
+}
 
-    fn responder(&mut self, pedido: &mut Request) -> (u16, Vec<u8>) {
-        let texto = |s: u16, t: &str| (s, t.as_bytes().to_vec());
-        let nome = pedido.url().strip_prefix("/entrada/").map(str::to_string);
-        let instancia = nome.and_then(|n| self.instancias.get_mut(&n));
-        let (Some(instancia), Method::Post) = (instancia, pedido.method()) else {
-            return texto(404, "use POST /entrada/<instancia>");
-        };
-        let cabecalho = |nome: &'static str, padrao: &str| {
-            let h = pedido.headers().iter().find(|h| h.field.equiv(nome));
-            h.map_or_else(|| padrao.to_string(), |h| h.value.as_str().to_string())
-        };
-        let (emissor, tipo) = (cabecalho("x-emissor", "anonimo"), cabecalho("x-tipo", "geral"));
-        let mut carga = Vec::new();
-        if pedido.as_reader().take(CARGA_MAXIMA as u64 + 1).read_to_end(&mut carga).is_err() {
-            return texto(400, "corpo ilegível");
+fn texto(status: u16, t: &str) -> (u16, Vec<u8>) {
+    (status, t.as_bytes().to_vec())
+}
+
+fn responder(pedido: Request, (status, corpo): (u16, Vec<u8>)) {
+    // Quem desistiu de esperar não derruba o servidor.
+    let _ = pedido.respond(Response::from_data(corpo).with_status_code(status));
+}
+
+fn abrir(motor: &Motor, pasta: &Path) -> Option<Instancia> {
+    Instancia::abrir(motor.clone(), pasta)
+        .map_err(|e| eprintln!("{}: {e:#}", pasta.display()))
+        .ok()
+}
+
+fn trabalhar(motor: Motor, pasta: &Path, mut aberta: Option<Instancia>, pedidos: Receiver<Request>) {
+    for mut pedido in pedidos {
+        if aberta.is_none() {
+            aberta = abrir(&motor, pasta);
         }
-        if carga.len() > CARGA_MAXIMA {
-            return texto(413, "corpo grande demais");
-        }
-        match instancia.entrada(&Entrada { emissor, tipo, carga }) {
-            Ok((_, Saida::Ok(b))) => (200, b),
-            Ok((_, Saida::Quebra(m))) => texto(502, &format!("quebra:{m}")),
-            Ok((_, Saida::NaoLigado(m))) => texto(503, &m),
-            Err(e) => {
-                eprintln!("{}: {e:#}", instancia.nome);
-                texto(500, "erro interno")
-            }
+        let resposta = match &mut aberta {
+            Some(instancia) => atender_um(instancia, &mut pedido),
+            None => texto(500, "instância indisponível"),
+        };
+        responder(pedido, resposta);
+    }
+}
+
+fn atender_um(instancia: &mut Instancia, pedido: &mut Request) -> (u16, Vec<u8>) {
+    let cabecalho = |nome: &'static str, padrao: &str| {
+        let h = pedido.headers().iter().find(|h| h.field.equiv(nome));
+        h.map_or_else(|| padrao.to_string(), |h| h.value.as_str().to_string())
+    };
+    let (emissor, tipo) = (cabecalho("x-emissor", "anonimo"), cabecalho("x-tipo", "geral"));
+    let mut carga = Vec::new();
+    if pedido.as_reader().take(CARGA_MAXIMA as u64 + 1).read_to_end(&mut carga).is_err() {
+        return texto(400, "corpo ilegível");
+    }
+    if carga.len() > CARGA_MAXIMA {
+        return texto(413, "corpo grande demais");
+    }
+    match instancia.entrada(&Entrada { emissor, tipo, carga }) {
+        Ok((_, Saida::Ok(b))) => (200, b),
+        Ok((_, Saida::Quebra(m))) => texto(502, &format!("quebra:{m}")),
+        Ok((_, Saida::NaoLigado(m))) => texto(503, &m),
+        Err(e) => {
+            eprintln!("{}: {e:#}", instancia.nome);
+            texto(500, "erro interno")
         }
     }
 }

@@ -111,3 +111,24 @@ Testes (`host/tests/e6_recorrencia.rs`), 4/4 passando:
 - quem volta não custa nada; queda de exatamente 20% não conta;
 - a troca do tipo de pedido derruba os dois níveis;
 - a janela padrão é 100.
+
+## E7 — Multisite e deploy (concluída; "VPS limpa" só em parte)
+
+Várias instâncias no mesmo processo, cada uma com a sua pasta, base e fila.
+`scripts/release.sh` compila uma vez, testa o próprio arquivo de `dist/` e grava
+o sha256; `scripts/deploy.sh` envia esse arquivo, confere o hash e sobe, sem
+compilar no destino.
+
+Testes (`host/tests/e7_multisite.rs`), 2/2 passando:
+
+- uma instância com `config.json` inválido não impede a outra de subir nem de ser
+  atualizada, e volta sem reiniciar o host depois de consertada;
+- unidades, contadores e dados de uma não aparecem na outra; replay das duas;
+- um pedido que não termina de chegar numa não segura a outra.
+
+Release na vps2: 42 testes passando contra o artefato.
+
+Deploy ensaiado do Windows para a vps2, pasta descartável: 20 s na instalação e
+22 s na atualização com duas instâncias (envio de 37 MB incluído), limite 5 min.
+**Não verificado:** VPS limpa. A vps2 é a própria máquina de compilação, e não
+houve sudo nem contêiner para simular uma vazia.

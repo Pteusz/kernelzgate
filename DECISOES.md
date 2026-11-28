@@ -75,8 +75,8 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   Candidata nova de mesmo fecho não tira a titular antes de ela degradar.
 - Não há volta automática: a latente fica fora daquele posto. Uma versão nova
   tem outro hash e começa do zero.
-- HTTP só em 127.0.0.1, porta 8620 por padrão, uma entrada por vez (uma unidade
-  lenta atrasa as outras até o limite de tempo). `x-emissor` e `x-tipo` são
+- HTTP só em 127.0.0.1, porta 8620 por padrão, uma entrada por vez em cada
+  instância (ver E7). `x-emissor` e `x-tipo` são
   opcionais (`anonimo`, `geral`). Corpo até 256 KiB. 200 ok, 502 quebra,
   503 não ligado, 404, 413.
 
@@ -113,3 +113,17 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
   incluídos verificador e confirmador. Sai como carimbo `quebra:nao-voltou`.
 - Com isso a própria unidade que respondeu também pode degradar, não só o
   verificador: a especificação manda descontar de todos.
+
+## Multisite e deploy (E7)
+
+- Um processo serve várias instâncias, uma linha de execução por instância.
+- Instância que não abre responde 500 e é tentada de novo a cada pedido; o
+  motivo vai para o log do host. Nome repetido continua impedindo a subida.
+- Atualizar as unidades de uma instância não reinicia nada. Atualizar o binário
+  reinicia o processo e, com ele, todas as instâncias dele; quem precisar
+  separar usa um processo (pasta e porta) por instância.
+- Deploy: pasta do usuário, `versoes/<hash>/`, sem sudo e sem serviço do
+  sistema (não volta sozinho depois de um reboot). Sem retorno automático: o
+  processo antigo é encerrado antes de o novo subir.
+- O artefato é Linux x86-64 ligado à glibc; foi gerado no Ubuntu 24.04 e não foi
+  testado em distribuição mais antiga.

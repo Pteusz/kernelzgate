@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+pub mod host;
+
 use std::path::PathBuf;
 
 /// Caminho do .wasm de uma unidade de teste (gerado por scripts/construir-unidades.sh).
