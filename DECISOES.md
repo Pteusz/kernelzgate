@@ -209,8 +209,31 @@ Onde a especificação não decide, vale o mais simples que passa nos testes.
 - Atualizar as unidades de uma instância não reinicia nada. Atualizar o binário
   reinicia o processo e, com ele, todas as instâncias dele; quem precisar
   separar usa um processo (pasta e porta) por instância.
-- Deploy: pasta do usuário, `versoes/<hash>/`, sem sudo e sem serviço do
-  sistema (não volta sozinho depois de um reboot). Sem retorno automático: o
-  processo antigo é encerrado antes de o novo subir.
-- O artefato é Linux x86-64 ligado à glibc; foi gerado no Ubuntu 24.04 e não foi
-  testado em distribuição mais antiga.
+- Deploy: pasta do usuário, `versoes/<hash>/`, sem sudo. Retorno e serviço
+  vieram na E12.
+- O artefato é Linux x86-64 ligado à glibc, gerado no Ubuntu 24.04.
+
+## Máquina limpa, retorno e reinício (E12)
+
+- Sem binário estático: o artefato exige glibc 2.34 e rodou em 2.35 (Ubuntu
+  22.04), 2.36 (Debian 12) e 2.39. A versão mínima fica documentada.
+- `/saude` é 200 sempre que o processo atende, mesmo com instância sem abrir; a
+  lista diz quais abriram. O deploy não compara a lista com a da versão
+  anterior: uma versão que sobe mas não abre instância nenhuma é aceita.
+- `/saude` não passa pela fila das instâncias: uma presa não a segura, e ela não
+  diz se uma instância está travada.
+- Saudável = o processo novo escreveu `ouvindo em` e `/saude` deu 200. A
+  primeira condição evita aceitar a resposta de outro processo na mesma porta.
+- Nenhuma versão é apagada de `versoes/`. "A anterior" é a que o link
+  `kernelzgate` apontava antes do deploy.
+- Na primeira instalação com falha não há para onde voltar: nada fica no ar, e o
+  serviço recém-criado é removido.
+- Um serviço por porta; o nome leva a porta. O `ExecStart` expande
+  `instancias/*/` a cada partida, então instância nova entra no próximo restart.
+  Remover o serviço é manual (`systemctl --user disable --now`).
+- O deploy não liga o linger sozinho: só avisa quando falta.
+- Ao encerrar o processo antigo, o deploy espera o executável sumir de `/proc`,
+  não `kill -0`: num contêiner sem init o morto fica zumbi. Depois de 10 s, usa
+  `kill -9`.
+- Máquina limpa: contêiner sem rede e sem compilador, deploy com destino
+  `local`. A transferência por SSH foi ensaiada à parte, do Windows para a vps2.

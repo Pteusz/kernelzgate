@@ -266,6 +266,26 @@ Entrada de fora no V1: **HTTP** (uma rota genérica `POST /entrada/<instancia>`)
 - Uma instância pode conter outra (V2). No V1, basta não haver caso especial
   que impeça isso.
 
+### 6.1 Deploy, retorno e reinício
+
+`scripts/deploy.sh <destino-ssh | local> <pasta absoluta> [porta] [--servico]`
+leva o `dist/` para `<pasta>/versoes/<hash>/`. Nada compila no destino, e não se
+usa `sudo`.
+
+- **Saúde:** `GET /saude` responde 200 com `{"instancias":[...]}`, as instâncias
+  abertas.
+- **Retorno:** a versão anterior fica em `versoes/`. Se a nova não responder
+  `GET /saude` com 200 em 30 s (ou morrer antes), o host volta para a anterior e
+  o deploy termina com erro; o log da que falhou fica em `host.falhou.log`. Há
+  uma parada curta: a antiga é encerrada para a nova usar a porta.
+- **Reinício:** `--servico` instala `kernelzgate-<porta>.service` (systemd do
+  usuário). Os deploys seguintes na mesma pasta e porta passam por ele. Para
+  subir no boot sem ninguém logado, rodar uma vez no destino
+  `loginctl enable-linger`.
+- **Requisitos do destino:** Linux x86-64 com glibc 2.34 ou mais nova, `bash` e
+  coreutils/util-linux. Verificado em `ubuntu:24.04`, `ubuntu:22.04` e
+  `debian:12` com `scripts/maquina-limpa.sh`.
+
 ## 7. Etapas e testes de falha
 
 Cada etapa só termina com os testes dela passando. A coluna "falha se" vem da
@@ -285,6 +305,7 @@ tabela de critérios da premissa.
 | E9 Latente volta | recomeço por troca de verificador e último recurso | trocar o verificador não devolve a latente; a única candidata, latente, vira `nao-ligado`; o último recurso usa mais que meio combustível |
 | E10 Encaixe assíncrono | `async func` na entrada, nos encaixes e nos efeitos | unidade com função `async` em encaixe não roda; unidade síncrona não ocupa encaixe declarado `async`, ou o contrário; o replay de uma entrada com efeito `async` não reproduz; espera acima do limite não quebra com `tempo` |
 | E11 Linhagem | manifesto assinado, ensaio isolado e herança de dados | herda assinada com outra chave, sem manifesto ou com `ler-estado` recusando; o ensaio executa efeito ou grava na base real; a versão antiga ainda grava; o replay anterior à herança não reproduz |
+| E12 Máquina limpa | contêineres sem compilador, `GET /saude`, retorno e serviço do usuário | em `ubuntu:24.04`, `ubuntu:22.04` ou `debian:12`, do zero até `/saude` = 200 passa de 5 min; um binário que sai na inicialização deixa o host fora do ar; o host não volta depois de `systemctl --user restart` |
 
 Unidades de teste: escritas em Rust (`cargo component`), mínimas e dentro de
 `testes/unidades/`. Exemplos: `eco`, `soma`, `trapa`, `laco-infinito`,

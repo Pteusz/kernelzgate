@@ -211,3 +211,41 @@ Unidades novas: `guarda-nova`, `guarda-recusa`, `guarda-sem-estado`,
 `guarda-curiosa` (a versão 1 é a `anotador`).
 
 Total: 62 testes passando.
+
+## E12 — Máquina limpa, retorno e reinício (concluída)
+
+`GET /saude`, volta automática para a versão anterior, serviço systemd do
+usuário opcional (`--servico`) e `scripts/maquina-limpa.sh`.
+
+Testes (`host/tests/e12_deploy.rs`, 5/5, com o deploy de verdade):
+
+- `/saude` lista só as instâncias abertas, e passa a listar a consertada;
+- binário que sai na inicialização: a versão anterior volta;
+- binário que não responde: volta depois de 30 s;
+- primeira instalação com defeito: nada fica no ar;
+- com serviço: volta depois de `systemctl --user restart`, e o retorno também
+  funciona.
+
+Contêineres sem rede e sem compilador (Docker sem root na vps2), do download da
+imagem até `/saude` = 200, limite de 300 s:
+
+| Imagem | glibc | Tempo |
+|---|---|---|
+| `ubuntu:24.04` | 2.39 | 7,8 s |
+| `ubuntu:22.04` | 2.35 | 8,0 s |
+| `debian:12` | 2.36 | 8,5 s |
+
+Nos três, uma unidade respondeu uma entrada e o binário defeituoso devolveu a
+versão anterior. A primeira rodada achou um defeito: sem init, o deploy esperava
+para sempre o processo antigo (zumbi); corrigido.
+
+Deploy com `--servico` do Windows para a vps2 por SSH, pasta descartável: 22 s;
+o host voltou depois do restart. Serviço e pasta removidos.
+
+Na vps2 foi instalado o Docker sem root para o usuário `pteuz` (o `uidmap` foi
+instalado pelo dono da máquina).
+
+**Não verificado:** reboot de verdade da máquina; transferência por SSH para uma
+máquina limpa (nos contêineres o destino é `local`).
+
+Total: 67 testes passando.

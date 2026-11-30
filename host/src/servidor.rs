@@ -1,11 +1,13 @@
-//! Borda HTTP: `POST /entrada/<instancia>`. Só em 127.0.0.1. Cada instância tem
-//! a sua fila e a sua linha de execução: uma entrada por vez, e nenhuma espera
-//! pela outra.
+//! Borda HTTP: `POST /entrada/<instancia>` e `GET /saude`. Só em 127.0.0.1.
+//! Cada instância tem a sua fila e a sua linha de execução: uma entrada por vez,
+//! e nenhuma espera pela outra.
 
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 
 use anyhow::{bail, Context, Result};
 use tiny_http::{Method, Request, Response, Server};
@@ -18,7 +20,13 @@ pub const CARGA_MAXIMA: usize = 256 << 10;
 
 pub struct Servidor {
     http: Server,
-    filas: BTreeMap<String, Sender<Request>>,
+    filas: BTreeMap<String, Fila>,
+}
+
+struct Fila {
+    pedidos: Sender<Request>,
+    /// Marcada pela linha da instância: `/saude` não espera pela fila.
+    aberta: Arc<AtomicBool>,
 }
 
 impl Servidor {
@@ -31,13 +39,14 @@ impl Servidor {
             if filas.contains_key(&nome) {
                 bail!("duas instâncias chamadas {nome}");
             }
-            let aberta = abrir(&motor, pasta);
+            let instancia = abrir(&motor, pasta);
+            let aberta = Arc::new(AtomicBool::new(instancia.is_some()));
             let (fila, pedidos) = channel();
-            let (motor, pasta) = (motor.clone(), pasta.clone());
+            let (motor, pasta, marca) = (motor.clone(), pasta.clone(), aberta.clone());
             std::thread::Builder::new()
                 .name(nome.clone())
-                .spawn(move || trabalhar(motor, &pasta, aberta, pedidos))?;
-            filas.insert(nome, fila);
+                .spawn(move || trabalhar(motor, &pasta, instancia, &marca, pedidos))?;
+            filas.insert(nome, Fila { pedidos: fila, aberta });
         }
         let http = Server::http(("127.0.0.1", porta)).map_err(|e| anyhow::anyhow!("porta {porta}: {e}"))?;
         Ok(Servidor { http, filas })
@@ -50,16 +59,27 @@ impl Servidor {
     pub fn atender(&mut self) -> Result<()> {
         loop {
             let pedido = self.http.recv()?;
+            if pedido.url() == "/saude" && *pedido.method() == Method::Get {
+                responder(pedido, self.saude());
+                continue;
+            }
             let nome = pedido.url().strip_prefix("/entrada/");
             let fila = nome.and_then(|n| self.filas.get(n));
             let (Some(fila), Method::Post) = (fila, pedido.method()) else {
                 responder(pedido, texto(404, "use POST /entrada/<instancia>"));
                 continue;
             };
-            if let Err(parada) = fila.send(pedido) {
+            if let Err(parada) = fila.pedidos.send(pedido) {
                 responder(parada.0, texto(500, "instância parada"));
             }
         }
+    }
+
+    /// Sempre 200 enquanto o processo atende; diz quais instâncias abriram.
+    fn saude(&self) -> (u16, Vec<u8>) {
+        let abertas: Vec<&String> =
+            self.filas.iter().filter(|(_, f)| f.aberta.load(Ordering::Relaxed)).map(|(n, _)| n).collect();
+        (200, serde_json::json!({ "instancias": abertas }).to_string().into_bytes())
     }
 }
 
@@ -78,10 +98,17 @@ fn abrir(motor: &Motor, pasta: &Path) -> Option<Instancia> {
         .ok()
 }
 
-fn trabalhar(motor: Motor, pasta: &Path, mut aberta: Option<Instancia>, pedidos: Receiver<Request>) {
+fn trabalhar(
+    motor: Motor,
+    pasta: &Path,
+    mut aberta: Option<Instancia>,
+    marca: &AtomicBool,
+    pedidos: Receiver<Request>,
+) {
     for mut pedido in pedidos {
         if aberta.is_none() {
             aberta = abrir(&motor, pasta);
+            marca.store(aberta.is_some(), Ordering::Relaxed);
         }
         let resposta = match &mut aberta {
             Some(instancia) => atender_um(instancia, &mut pedido),
